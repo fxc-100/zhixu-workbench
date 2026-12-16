@@ -160,12 +160,21 @@
     async function downloadManuscript(project, content, suffix, entries, referenceNotes, pendingReferences, explicitTpl = null) {
       if (exportingManuscript) return;
       exportingManuscript = true;
+      const buttons = [$('export'), $('bar-export')].filter(button => button && !button.disabled);
+      for (const button of buttons) {
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+      }
       try {
         await saveWordExport(project, content, suffix, entries, referenceNotes, pendingReferences, explicitTpl);
       } catch (error) {
         toast(error?.message || 'Word 导出失败，请重试。');
       } finally {
         exportingManuscript = false;
+        for (const button of buttons) {
+          button.disabled = false;
+          button.removeAttribute('aria-busy');
+        }
       }
     }
 

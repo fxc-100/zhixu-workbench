@@ -336,6 +336,7 @@ async function main() {
     await page.click('[data-rw-tab="saved"]');
     await page.click('#rw-export-md');
     await page.click('#rw-export-docx');
+    await page.waitForFunction(() => window.__downloads.length >= 2);
     const downloads = await page.evaluate(() => window.__downloads);
     assert.equal(downloads.length, 2, '应触发 Markdown 与 Word 两项导出');
     assert.ok(downloads[0].size > 50 && downloads[1].size > 100, '导出文件体积非空');

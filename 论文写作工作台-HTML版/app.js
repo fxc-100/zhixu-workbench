@@ -590,7 +590,7 @@
     function draw(n) {
       const tplList=allRegisteredTemplates(state.profile.role);
       const tplField=n===1&&!draft.importHtml&&tplList.length?`<label>论文模板（支持自收录高校模板）<select id="setup-template"><option value="none">空白文档（暂不套用模板）</option>${[...tplList.reduce((m,t)=>{const u=t.university||'通用（不限高校）';if(!m.has(u))m.set(u,[]);m.get(u).push(t);return m;},new Map()).entries()].map(([u,items])=>`<optgroup label="${escape(u)}">${items.map(t=>`<option value="${escape(t.id)}">${escape(t.name)} · ${escape(t.category||'其他模板')}</option>`).join('')}</optgroup>`).join('')}</select></label>`:'';
-      let summary=n?`<div class="setup-summary"><span>研究主题</span><strong>${escape(draft.prompt||'空白项目')}</strong><button type="button" class="text-button" id="edit-topic">修改</button></div>`:''; let content=n===0?`<h2>新建研究项目</h2><p class="muted">描述你的主题或研究问题，作为项目的起点。</p><div class="form-stack"><label><span class="sr-only">研究主题</span><textarea id="topic" rows="4" placeholder="例如：生成式人工智能对大学生自主学习的影响">${escape(draft.prompt)}</textarea></label><p class="muted" id="prompt-feedback"></p></div>`:`${summary}<h2>设置引用与排版</h2><p class="muted">设置用于文末著录与 Word 导出；题录缺卷期、页码时不会虚构。</p><div class="form-stack">${tplField}<label>参考文献格式<select id="cite-style"><option value="GB/T 7714">GB/T 7714-2015</option><option value="APA 7th">APA 7th</option></select></label><label>排版规范<select id="setup-layout"><option value="generic">通用排版</option><option value="hnu">湖南科技大学学位论文</option></select></label><p class="muted">学校规范仅覆盖页面、字体、行距、标题与参考文献；封面/目录/页眉页脚需在 Word 中补齐。现在支持导入本地题录文件与 Word 正文。</p></div>`;
+      let summary=n?`<div class="setup-summary"><span>研究主题</span><strong>${escape(draft.prompt||'空白项目')}</strong><button type="button" class="text-button" id="edit-topic">修改</button></div>`:''; let content=n===0?`<h2>新建研究项目</h2><p class="muted">描述你的主题或研究问题，作为项目的起点。</p><div class="form-stack"><label><span class="sr-only">研究主题</span><textarea id="topic" rows="4" placeholder="例如：生成式人工智能对大学生自主学习的影响">${escape(draft.prompt)}</textarea></label><p class="muted" id="prompt-feedback"></p></div>`:`${summary}<h2>设置引用与排版</h2><p class="muted">设置用于文末著录与 Word 导出；题录缺卷期、页码时不会虚构。</p><div class="form-stack">${tplField}<label>参考文献格式<select id="cite-style"><option value="GB/T 7714">GB/T 7714-2015</option><option value="APA 7th">APA 7th</option></select></label><label>排版规范<select id="setup-layout"><option value="generic">通用排版</option><option value="hnu">湖南科技大学学位论文</option></select></label><p class="muted">有章节标题的文稿会导出封面、目录和页码。可在项目设置导入学校排版 JSON。</p></div>`;
       const setup=$('setup-screen'); setup.innerHTML=`<h1 class="setup-title">未命名</h1><div class="setup-box"><div class="setup-steps" aria-label="立项步骤"><span class="${n===0?'current':''}">1. 定题与导入</span><span class="${n===1?'current':''}">2. 引用与排版</span><span>3. 开始写作</span></div><div class="setup-heading"><span>✎</span><strong>${n===0?'填写文档提示':'设置引用偏好'}</strong><span class="setup-chevron">⌄</span></div>${content}${n===0?'<div class="setup-divider">或也可以</div><button type="button" class="import-placeholder" id="import-docx"><span>▣</span><span><strong>导入已有 Word / PDF 大纲或文稿</strong><small>'+(draft.importHtml?'已导入，可继续填写主题':'支持 .docx 和 .pdf；PDF 需核对提取内容')+'</small></span><b>›</b></button>':''}<div class="dialog-actions">${n?'<button class="button" id="previous">上一步</button>':(current()?'<button class="button" id="cancel-setup">取消</button>':'')}<button class="button primary" id="proceed">${n===1?'开始写作':'下一步'}</button></div></div>${n===0?'<button class="skip-writing" id="skip-writing">跳过并开始写作</button><p class="explore-label">探索</p><div class="explore-grid"><button type="button" id="explore-chat"><span>☏</span><strong>与 AI 聊天</strong><small>整理写作要求与研究问题</small></button><button type="button" id="explore-sources"><span>▥</span><strong>进入图书馆</strong><small>在中央宽屏查找文献与上传的本地资料</small></button></div>':''}`;
       if(n===1)bindSetupLiterature(setup.querySelector('.form-stack'),draft);
       if(n===1&&draft.titleEvidence){const note=document.createElement('p');note.className='muted';note.textContent='题目建议参考：'+(draft.titleEvidence.records.map(x=>x.title).join('、')||'用户填写的资料要点')+'。题录不代表全文，题目仍需核对。';setup.querySelector('.form-stack').prepend(note);}
@@ -2055,7 +2055,7 @@
   $('rename-project').onclick = () => {
     const p = current();
     if (!p) return;
-    dialog(`<h2>项目设置</h2><div class="form-stack">
+    dialog(`<h2>项目设置</h2><div class="form-stack word-profile-form">
       <label>项目名称<input id="name" value="${escape(p.title)}" maxlength="150"></label>
       <label>参考文献格式<select id="cite-style-edit">
         <option value="GB/T 7714" ${p.style === 'GB/T 7714' ? 'selected' : ''}>GB/T 7714-2015</option>
@@ -2093,7 +2093,7 @@
         if (current() !== p || !$('dialog').open || !button.isConnected) return;
         const previous = { title: p.title, style: p.style, layout: p.layout, wordProfile: p.wordProfile };
         Object.assign(p, { title, style, layout, wordProfile });
-        if (!save()) {
+        if (!await saveAndWait()) {
           Object.assign(p, previous);
           status.textContent = '项目设置保存失败，请重试。';
           return;

@@ -369,6 +369,10 @@ dialog p { overflow-wrap: anywhere; }
 .form-stack label { display: grid; gap: 5px; font-size: .875rem; font-weight: 600; }
 .form-stack :is(input, select, textarea) { font-size: .9rem; font-weight: 400; }
 .form-stack textarea { resize: vertical; }
+.word-profile-form { grid-template-columns: minmax(0, 1fr); }
+.word-profile-form > label { min-width: 0; }
+.word-profile-form :is(input:not([type="checkbox"]), select) { width: 100%; min-width: 0; }
+.word-profile-form #layout-profile-remove-row { display: flex; align-items: center; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .detail-section { margin-top: 13px; }
 .detail-section h3 { font-size: .9rem; margin-bottom: 4px; }

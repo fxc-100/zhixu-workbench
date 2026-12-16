@@ -2,7 +2,7 @@ const {launch}=require('puppeteer-core');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 
-const origin=process.env.WB_REVIEW_ORIGIN||'http://127.0.0.1:8766/';
+const origin=process.env.WB_REVIEW_ORIGIN||process.env.WORKBENCH_TEST_URL||'http://127.0.0.1:8766/';
 const article='研究对象是大学生。\n结论称适用于所有居民。';
 const quote='结论称适用于所有居民';
 const counterpart='研究对象是大学生';
@@ -106,8 +106,8 @@ const makeResult=text=>({
 
     await page.click('#nav-review');
     await page.click('#paper-review-another');
-    await page.evaluate(()=>{
-      const documentBlob=window.makeWordDocument('上传样稿',[
+    await page.evaluate(async()=>{
+      const documentBlob=await window.makeWordDocument('上传样稿',[
         {type:'H2',runs:[{text:'文献研究'}]},
         {type:'P',runs:[{text:'来自 Word 的正文段落。'}]}
       ],[],false,{profile:'generic'});

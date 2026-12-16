@@ -6,7 +6,7 @@
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
-const zlib = require('zlib');
+const { wordParts, wordXml } = require('./word-test-parts.cjs');
 const puppeteer = require('puppeteer-core');
 
 const appRoot = path.resolve(__dirname, '../论文写作工作台-HTML版');
@@ -34,21 +34,6 @@ const check = (id, ok, actual, expected) => {
   results.push({ id, ok, actual, expected });
   console.log(`${ok ? '合规' : '不符'} | ${id}\n    实际: ${actual}\n    要求: ${expected}`);
 };
-
-function unzipDocx(file) {
-  const b = fs.readFileSync(file);
-  let off = 0;
-  const files = {};
-  while (off + 30 <= b.length && b.readUInt32LE(off) === 0x04034b50) {
-    const m = b.readUInt16LE(off + 8), cs = b.readUInt32LE(off + 18);
-    const nl = b.readUInt16LE(off + 26), el = b.readUInt16LE(off + 28);
-    const name = b.subarray(off + 30, off + 30 + nl).toString();
-    const data = b.subarray(off + 30 + nl + el, off + 30 + nl + el + cs);
-    files[name] = m === 8 ? zlib.inflateRawSync(data).toString() : data.toString();
-    off = off + 30 + nl + el + cs;
-  }
-  return files;
-}
 
 (async () => {
   const hosted = process.env.WORKBENCH_TEST_URL ? { srv: null, url: process.env.WORKBENCH_TEST_URL } : await startStaticServer();
@@ -136,9 +121,9 @@ function unzipDocx(file) {
   await new Promise(r => setTimeout(r, 1500));
   const file = fs.readdirSync(DOWNLOAD).find(f => f.includes('长文档学校规范合规测试') && f.endsWith('.docx'));
   if (!file) { console.error('导出失败'); await browser.close(); process.exit(1); }
-  const docx = unzipDocx(path.join(DOWNLOAD, file));
-  const docXml = docx['word/document.xml'];
-  const stylesXml = docx['word/styles.xml'] || '';
+  const docx = wordParts(fs.readFileSync(path.join(DOWNLOAD, file)));
+  const docXml = wordXml(docx);
+  const stylesXml = wordXml(docx, 'word/styles.xml');
   console.log(`导出文件: ${file}, ${fs.statSync(path.join(DOWNLOAD, file)).size} 字节`);
 
   // === 对照学校规范逐项检查 ===
@@ -226,8 +211,10 @@ function unzipDocx(file) {
     '', `合规 ${passCount}/${results.length}。`,
     '', '## 说明', '',
     '本报告基于导出 docx 的 OOXML 结构检查，不等于在 Word 中实际打开后的排版验收。',
-    '页眉页脚、封面、目录、图表公式等前置/后置部分不在当前原型导出范围内，未纳入检查。'];
-  fs.writeFileSync(path.join(__dirname, 'ref', '学校规范合规报告.md'), report.join('\n'), 'utf8');
+    '页眉页脚、封面、目录、图表、公式和脚注由独立的 Word 导出回归检查覆盖。'];
+  const reportDir = path.join(__dirname, 'ref');
+  fs.mkdirSync(reportDir, { recursive: true });
+  fs.writeFileSync(path.join(reportDir, '学校规范合规报告.md'), report.join('\n'), 'utf8');
   if (pageErrors.length) throw new Error(pageErrors.join('\n'));
   if (passCount !== results.length) throw new Error('学校规范检查未全部通过');
 

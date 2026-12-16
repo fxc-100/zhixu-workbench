@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { manuscriptText } = require('./word-test-parts.cjs');
 const fs = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
@@ -195,8 +196,9 @@ const server = http.createServer(async (req, res) => {
     assert.equal(await page.evaluate(()=>window.downloads.length),0);
     await page.click('#bar-export');
     await page.click('#export-gap-confirm');
+    await page.waitForFunction(() => window.downloads.length === 1);
     assert.deepEqual(await page.evaluate(()=>window.downloads),['学习体验.docx']);
-    const word=Buffer.from(await page.evaluate(async()=>[...new Uint8Array(await window.exportedWord.arrayBuffer())]));
+    const word=manuscriptText(await page.evaluate(async()=>[...new Uint8Array(await (await window.exportedWord).arrayBuffer())]));
     assert(word.indexOf('文末核查说明')>word.indexOf('参考文献'));
     assert(word.indexOf('调查对象与纳入标准')>word.indexOf('文末核查说明'));
     assert(word.indexOf('待核验文献')>word.indexOf('调查对象与纳入标准'));
@@ -206,10 +208,11 @@ const server = http.createServer(async (req, res) => {
     await page.click('#manuscript-template-generate');
     await page.waitForSelector('#export-gap-confirm',{visible:true});
     await page.click('#export-gap-confirm');
+    await page.waitForFunction(() => window.downloads.length === 2);
     assert.equal(await page.evaluate(()=>window.downloads.at(-1)),'学习体验-模板版.docx');
     while(await page.$('[data-followup-done]'))await page.click('[data-followup-done]');
     await page.click('#bar-export');
-    assert.equal(await page.evaluate(()=>window.downloads.length),3);
+    await page.waitForFunction(() => window.downloads.length === 3);
     assert.equal(await page.$('#dialog[open]'),null);
     await page.select('#projects', 'p');
     await page.waitForFunction(()=>window.workbenchActiveProject()?.id==='p');
@@ -251,7 +254,7 @@ const server = http.createServer(async (req, res) => {
     await page.click('#bar-export');
     await page.waitForSelector('[aria-label="待核验文献"]');
     await page.click('#export-gap-confirm');
-    const citedWord=Buffer.from(await page.evaluate(async()=>[...new Uint8Array(await window.exportedWord.arrayBuffer())]));
+    const citedWord=manuscriptText(await page.evaluate(async()=>[...new Uint8Array(await (await window.exportedWord).arrayBuffer())]));
     assert(citedWord.indexOf('参考文献')>citedWord.indexOf('(王明, 2024)'));
     assert(citedWord.indexOf('待核验文献')>citedWord.indexOf('数字学习实验'));
     assert(citedWord.indexOf('数字学习实验',citedWord.indexOf('待核验文献'))>0);

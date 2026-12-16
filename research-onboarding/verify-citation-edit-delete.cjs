@@ -17,7 +17,7 @@ const {launch}=require('puppeteer-core'),assert=require('assert');
         }]
       }));
     });
-    await p.goto('http://127.0.0.1:8766/',{waitUntil:'networkidle0'});
+    await p.goto(process.env.WORKBENCH_TEST_URL || 'http://127.0.0.1:8766/',{waitUntil:'networkidle0'});
     await p.$eval('#show-library',e=>e.click());
     await p.$eval('[data-edit="a"]',e=>e.click());
     await p.$eval('#edit-record-form [name=title]',e=>{e.value='新题'});

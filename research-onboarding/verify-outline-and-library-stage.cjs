@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { wordParts, wordXml } = require('./word-test-parts.cjs');
 const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -177,19 +178,16 @@ async function main() {
     });
 
     // Verify DOCX style output preserves Heading3 for H4
-    const docxChecks = await page.evaluate(async () => {
-      const blob = window.makeWordDocument('测试标题', [
+    const docxBytes = await page.evaluate(async () => {
+      const blob = await window.makeWordDocument('测试标题', [
         { type: 'H2', text: '一级' },
         { type: 'H3', text: '二级' },
         { type: 'H4', text: '三级' },
       ], [], false);
-      const buf = await blob.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      const decoder = new TextDecoder();
-      const raw = decoder.decode(bytes);
-      return { hasHeading3Style: raw.includes('w:styleId="Heading3"'), size: blob.size };
+      return [...new Uint8Array(await blob.arrayBuffer())];
     });
-    assert.ok(docxChecks.hasHeading3Style && docxChecks.size > 500, 'Word 导出应包含 Heading3 样式支持三级标题');
+    const styles = wordXml(wordParts(docxBytes), 'word/styles.xml');
+    assert.ok(styles.includes('w:styleId="Heading3"') && docxBytes.length > 500, 'Word 导出应包含 Heading3 样式支持三级标题');
 
     await page.screenshot({ path: path.join(scratchDir, 'outline_hierarchy.png') });
     console.log('PASS 3: 未命名标题消除、一/二/三级目录联动与 Word 三级样式通过');

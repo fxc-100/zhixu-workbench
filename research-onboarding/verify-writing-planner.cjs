@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { wordParts, wordXml } = require('./word-test-parts.cjs');
 const fs = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
@@ -272,10 +273,10 @@ async function verify() {
     assert(blocks.some((block,i)=>block.type==='H3'&&output[i]==='资料范围'));
     assert(output.some(item=>item.includes('Evidence scope')));
     assert(references.some(item=>item.includes('学习方法手册')));
-    const wordPackage=Buffer.from(await page.evaluate(async()=>[...new Uint8Array(await window.templateBlob.arrayBuffer())]));
+    const wordPackage=Buffer.from(await page.evaluate(async()=>[...new Uint8Array(await (await window.templateBlob).arrayBuffer())]));
     assert.equal(wordPackage.readUInt32LE(0),0x04034b50);
     assert(wordPackage.includes('word/document.xml'));
-    assert(wordPackage.includes('Evidence scope'));
+    assert(wordXml(wordParts(wordPackage)).includes('Evidence scope'));
     assert.equal(await page.$eval('#editor',node=>node.innerHTML),original);
 
     await page.select('#projects','existing');
