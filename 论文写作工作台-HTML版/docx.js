@@ -51,6 +51,7 @@
     }
     const merged = { ...base };
     for (const [key, value] of Object.entries(overrides)) {
+      if (value === undefined) continue;
       const field = path ? `${path}.${key}` : key;
       if (!Object.hasOwn(fields, key)) throw new Error(`Word 排版配置包含未知字段 ${field}。`);
       const validate = fields[key];
@@ -90,7 +91,7 @@
         keepNext: true, keepLines: true, spacing: { before: config.before, after: config.after, ...(config.line ? { line: config.line, lineRule: 'auto' } : {}) }, outlineLevel,
         numbering: thesis && outlineLevel !== undefined ? { reference: headingNumbering, level: outlineLevel } : undefined,
       },
-      run: { font: font(config.face, config.ascii), size: config.size, bold: config.bold, color: '000000' },
+      run: { font: font(config.face, config.ascii || body.ascii), size: config.size, bold: config.bold, color: '000000' },
     });
     const defaultStyles = {
       document: {
@@ -142,6 +143,7 @@
     for (const note of root.querySelectorAll('[data-word-footnote]')) {
       const key = note.dataset.wordFootnote;
       if (!notes.has(key)) notes.set(key, note);
+      else note.remove();
     }
     const citedNotes = new Set();
     for (const marker of root.querySelectorAll('[data-word-noteref]')) {
@@ -155,7 +157,7 @@
       marker.replaceWith(link);
     }
     for (const [key, note] of notes) {
-      if (!citedNotes.has(key)) continue;
+      if (!citedNotes.has(key)) { note.remove(); continue; }
       note.id = `word-note-${key}`;
       note.setAttribute('role', 'doc-footnote');
       root.append(note);
@@ -173,27 +175,43 @@
     }
     const inlineFormula = /(?<![\\$])\$(?![\s$])([^$\n]+?)(?<!\s)\$(?![$\d])/g;
     for (const paragraph of root.querySelectorAll('p,li,td,th,blockquote')) {
-      if (paragraph.childElementCount || !paragraph.textContent.includes('$')) continue;
-      const block = paragraph.textContent.match(/^\s*\$\$([\s\S]+?)\$\$\s*$/);
-      if (block) {
-        const formula = document.createElement('span');
-        formula.dataset.latex = block[1].trim();
-        formula.textContent = paragraph.textContent;
-        paragraph.replaceChildren(formula);
-        paragraph.style.textAlign = 'center';
-        continue;
+      if (!paragraph.textContent.includes('$')) continue;
+      if (!paragraph.querySelector(':not(br)')) {
+        const block = paragraph.textContent.match(/^\s*\$\$([\s\S]+?)\$\$\s*$/);
+        if (block) {
+          const formula = document.createElement('span');
+          formula.dataset.latex = block[1].trim();
+          formula.textContent = paragraph.textContent;
+          paragraph.replaceChildren(formula);
+          paragraph.style.textAlign = 'center';
+          continue;
+        }
       }
-      const value = paragraph.textContent;
-      let offset = 0;
-      for (const found of value.matchAll(inlineFormula)) {
-        if (!offset) paragraph.replaceChildren();
-        const formula = document.createElement('span');
-        formula.dataset.latex = found[1];
-        formula.textContent = found[0];
-        paragraph.append(value.slice(offset, found.index), formula);
-        offset = found.index + found[0].length;
+      const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+      const textNodes = [];
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (!node.nodeValue.includes('$')) continue;
+        if (node.parentElement?.closest('code,pre,[data-word-math],[data-latex],[data-cite]')) continue;
+        textNodes.push(node);
       }
-      if (offset) paragraph.append(value.slice(offset));
+      for (const node of textNodes) {
+        const value = node.nodeValue;
+        const matches = [...value.matchAll(inlineFormula)];
+        if (!matches.length) continue;
+        const fragment = document.createDocumentFragment();
+        let offset = 0;
+        for (const found of matches) {
+          if (found.index > offset) fragment.append(value.slice(offset, found.index));
+          const formula = document.createElement('span');
+          formula.dataset.latex = found[1];
+          formula.textContent = found[0];
+          fragment.append(formula);
+          offset = found.index + found[0].length;
+        }
+        if (offset < value.length) fragment.append(value.slice(offset));
+        node.replaceWith(fragment);
+      }
     }
     return input;
   }
@@ -244,7 +262,7 @@
       bodyStyle('ChineseAbstract', { font: font(thesis.chineseFont, body.ascii), size: body.size }),
       bodyStyle('EnglishAbstract', { font: font(thesis.chineseFont, thesis.englishFont), size: body.size }),
       heading('ChineseAbstractTitle', body.ascii), heading('EnglishAbstractTitle', thesis.englishFont),
-      heading('ThesisBibliography', 'Calibri'), heading('ThesisTOCTitle', 'Calibri', 9),
+      heading('ThesisBibliography', h1.ascii || body.ascii), heading('ThesisTOCTitle', h1.ascii || body.ascii, 9),
       bodyStyle('ThesisCaption', { font: font(body.eastAsia, body.ascii), size: thesis.captionSize }, { alignment: 'center' }),
       bodyStyle('ThesisRunningText', { font: font(body.eastAsia, body.ascii), size: 20 }, { alignment: 'center', spacing: { after: 0, line: 240 } }),
     ];
@@ -294,19 +312,39 @@
     let pending = [];
     const imageBlock = node => node?.nodeType === Node.ELEMENT_NODE && (node.matches('img,figure') || Boolean(node.querySelector('img')));
     const tableBlock = node => node?.nodeType === Node.ELEMENT_NODE && node.matches('table');
+    let chapterIndex = 0;
+    const stripCaption = (value, label) => {
+      const pattern = label === '表'
+        ? /^表(?:\s*\d+(?:[.-]\d+)*\s*(?:[:：]\s*)?|\s*[:：]\s*)(.*)$/u
+        : /^图(?:\s*\d+(?:[.-]\d+)*\s*(?:[:：]\s*)?|\s*[:：]\s*)(.*)$/u;
+      const match = value.trim().match(pattern);
+      return match ? match[1].trim() : null;
+    };
+    const numericUnits = /^(?:年|月|日|号|天|周|岁|届|次|例|组|项|个|种|类|名|人|版|代|世纪|季度)/u;
     for (const [index, original] of nodes.entries()) {
       if (original.nodeType === Node.TEXT_NODE && !original.textContent.trim()) continue;
       const node = original.cloneNode(true);
       if (node.nodeType !== Node.ELEMENT_NODE) { pending.push(node); continue; }
       if (node.matches('h1,h2,h3,h4,h5,h6')) {
         const level = Number(node.tagName.slice(1));
-        const prefix = level <= 2 ? /^(?:第[一二三四五六七八九十百\d]+章\s*|\d{1,2}[.、]?\s+)/u
-          : /^\d{1,2}(?:\.\d{1,2})+[.、]?\s+/u;
+        if (level <= 2) chapterIndex += 1;
         const first = node.firstChild;
-        if (first?.nodeType === Node.TEXT_NODE) first.nodeValue = first.nodeValue.replace(prefix, '');
+        if (first?.nodeType === Node.TEXT_NODE) {
+          if (level <= 2) {
+            const explicit = first.nodeValue.replace(/^(?:第[一二三四五六七八九十百\d]+章\s*|\d{1,2}[.、]\s*)/u, '');
+            if (explicit !== first.nodeValue) {
+              first.nodeValue = explicit;
+            } else {
+              const bare = first.nodeValue.match(/^(\d{1,2})\s+(.*)$/u);
+              if (bare && Number(bare[1]) === chapterIndex && !numericUnits.test(bare[2])) first.nodeValue = bare[2];
+            }
+          } else {
+            first.nodeValue = first.nodeValue.replace(/^\d{1,2}(?:\.\d{1,2})+[.、]?\s+/u, '');
+          }
+        }
       }
-      const tableCaption = node.matches('p,figcaption') && node.textContent.match(/^表(?:\s*\d+(?:[.-]\d+)*\s*|\s*[:：]\s*)(.*)$/u);
-      const figureCaption = node.matches('p,figcaption') && node.textContent.match(/^图(?:\s*\d+(?:[.-]\d+)*\s*|\s*[:：]\s*)(.*)$/u);
+      const tableCaption = node.matches('p,figcaption') ? stripCaption(node.textContent, '表') : null;
+      const figureCaption = node.matches('p,figcaption') ? stripCaption(node.textContent, '图') : null;
       const neighbor = before => {
         let indexToCheck = index + before;
         while (nodes[indexToCheck]?.nodeType === Node.TEXT_NODE && !nodes[indexToCheck].textContent.trim()) indexToCheck += before;
@@ -316,12 +354,14 @@
       if (embedded) {
         groups.push({ nodes: pending });
         pending = [];
-        const caption = { caption: embedded.textContent.trim(), label: tableBlock(node) ? '表' : '图' };
+        const label = tableBlock(node) ? '表' : '图';
+        const raw = embedded.textContent.trim();
+        const caption = { caption: stripCaption(raw, label) ?? raw, label };
         embedded.remove();
         if (tableBlock(node)) groups.push(caption, { nodes: [node] });
         else groups.push({ nodes: [node] }, caption);
-      } else if (tableCaption && tableBlock(neighbor(1)) || figureCaption && imageBlock(neighbor(-1))) {
-        groups.push({ nodes: pending }, { caption: (tableCaption || figureCaption)[1].trim(), label: tableCaption ? '表' : '图' });
+      } else if (tableCaption !== null && tableBlock(neighbor(1)) || figureCaption !== null && imageBlock(neighbor(-1))) {
+        groups.push({ nodes: pending }, { caption: tableCaption !== null ? tableCaption : figureCaption, label: tableCaption !== null ? '表' : '图' });
         pending = [];
       } else {
         pending.push(node);

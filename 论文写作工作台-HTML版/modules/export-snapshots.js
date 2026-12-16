@@ -262,12 +262,15 @@
       if (!editor) return;
       const tpl = findRegisteredTemplate(project?.templateId);
       const layout = project?.layout || tpl?.layoutId || 'generic';
-      const lp = project?.wordProfile?.overrides || tpl?.layoutProfile || (layout === 'hnu' ? {
-        body: { eastAsia: 'SimSun', size: 24, line: 300 },
-        h1: { face: 'SimSun', size: 36 },
-        h2: { face: 'SimSun', size: 30 },
-        h3: { face: 'SimSun', size: 28 },
-      } : null);
+      const custom = project?.wordProfile?.overrides ?? tpl?.layoutProfile ?? null;
+      let lp = null;
+      if (custom || layout === 'hnu') {
+        try {
+          lp = window.workbenchWordProfile(layout, custom);
+        } catch {
+          lp = custom || (layout === 'hnu' ? window.workbenchWordProfile('hnu') : null);
+        }
+      }
       const clampPt = (raw, min, max) => raw ? `${Math.min(max, Math.max(min, raw / 2)).toFixed(1)}pt` : '';
       const fontFamily = face => face ? `"${String(face).replace(/"/g, '')}", "Microsoft YaHei", "PingFang SC", sans-serif` : '';
       const adapted = Boolean(lp || (tpl && tpl.id !== 'none'));

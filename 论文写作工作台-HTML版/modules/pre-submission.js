@@ -29,18 +29,24 @@
       const issues = [];
       if (!title) issues.push(row('空标题', '请为该章节填写标题。', heading));
       if (level > previous + 1) issues.push(row(title || '标题层级跳跃', '当前为第 ' + level + ' 级，缺少上一级标题。', heading));
-      if (level > 3) issues.push(row(title || '超出三级目录', 'Word 会将这一标题导出为三级，请核对预期层级。', heading));
+      if (level > 3) issues.push(row(title || '超出三级目录', '当前超过三级标题，Word 导出时会保留为 ' + level + ' 级标题，请核对学校目录层级要求。', heading));
       previous = level;
       return issues;
     });
   }
 
   function layoutScan({ profile, customProfile, template }, project, headings, start) {
-    const layout = window.workbenchWordProfile(profile, customProfile);
+    const issues = [];
+    let layout;
+    try {
+      layout = window.workbenchWordProfile(profile, customProfile);
+    } catch (error) {
+      layout = window.workbenchWordProfile(profile);
+      issues.push(row('Word 排版配置存在无效字段', error?.message || '自定义 Word 排版配置无效，请重新检查并保存。', start));
+    }
     const hnu = profile === 'hnu' || template?.layoutId === 'hnu';
     const target = hnu ? window.workbenchWordProfile('hnu') : null;
     const configured = hnu || Boolean(customProfile);
-    const issues = [];
     if (!configured) issues.push(row('尚未应用学校排版', '当前使用通用 Word 排版。', start));
     if (project.templateId && project.templateId !== 'none' && !template) {
       issues.push(row('找不到原模板', '请在模板库重新选择该文稿所用的模板。', start));
@@ -63,12 +69,13 @@
       }
     }
     const fontSize = layout.body.size / 2;
+    const profileLabel = hnu ? '湖南科技大学学位论文' : customProfile ? (project.wordProfile?.name || template?.name || '自定义排版') : '通用排版';
     return {
       issues,
-      description: (hnu ? '湖南科技大学学位论文' : customProfile ? template.name : '通用排版') +
+      description: profileLabel +
         ' · 正文 ' + layout.body.eastAsia + ' ' + fontSize + ' pt · ' + (layout.body.line / 240).toFixed(2) +
         ' 倍行距。请在 Word 中核对封面、目录、页眉页脚和分页。' +
-        (customProfile && !hnu ? ' 当前按所选模板导出，请对照学校原件。' : ''),
+        (customProfile && !hnu ? (project.wordProfile ? ' 当前按自定义 Word 排版导出，请对照学校原件。' : ' 当前按所选模板导出，请对照学校原件。') : ''),
     };
   }
 

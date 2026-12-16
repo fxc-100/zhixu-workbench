@@ -438,15 +438,25 @@
     const sz = rPr ? [...rPr.children].find(c => localName(c) === 'sz') : null;
     const spacing = pPr ? [...pPr.children].find(c => localName(c) === 'spacing') : null;
     const bEl = rPr ? [...rPr.children].find(c => localName(c) === 'b') : null;
+    const intAttr = (el, attr, min, max) => {
+      const raw = el?.getAttribute(attr);
+      if (raw == null || raw.trim() === '') return undefined;
+      const num = Math.round(Number(raw));
+      return Number.isInteger(num) && num >= min && num <= max ? num : undefined;
+    };
     const spec = {};
     if (fonts?.getAttribute('w:eastAsia')) spec.eastAsia = fonts.getAttribute('w:eastAsia');
     if (fonts?.getAttribute('w:ascii')) spec.ascii = fonts.getAttribute('w:ascii');
     if (fonts?.getAttribute('w:eastAsia') && !spec.face) spec.face = fonts.getAttribute('w:eastAsia');
-    if (sz?.getAttribute('w:val')) spec.size = Number(sz.getAttribute('w:val')) || undefined;
+    const sizeVal = intAttr(sz, 'w:val', 2, 400);
+    if (sizeVal !== undefined) spec.size = sizeVal;
     if (bEl) spec.bold = bEl.getAttribute('w:val') !== '0';
-    if (spacing?.getAttribute('w:line')) spec.line = Number(spacing.getAttribute('w:line')) || undefined;
-    if (spacing?.getAttribute('w:after')) spec.after = Number(spacing.getAttribute('w:after')) || undefined;
-    if (spacing?.getAttribute('w:before')) spec.before = Number(spacing.getAttribute('w:before')) || undefined;
+    const lineVal = intAttr(spacing, 'w:line', 120, 1200);
+    if (lineVal !== undefined) spec.line = lineVal;
+    const afterVal = intAttr(spacing, 'w:after', 0, 7200);
+    if (afterVal !== undefined) spec.after = afterVal;
+    const beforeVal = intAttr(spacing, 'w:before', 0, 7200);
+    if (beforeVal !== undefined) spec.before = beforeVal;
     return Object.keys(spec).length ? spec : null;
   }
 
@@ -455,11 +465,17 @@
     const profile = {};
     const pgMar = [...docParsed.getElementsByTagName('*')].find(e => localName(e) === 'pgmar');
     if (pgMar) {
+      const marginVal = attr => {
+        const raw = pgMar.getAttribute(attr);
+        if (raw == null || raw.trim() === '') return 1440;
+        const num = Math.round(Number(raw));
+        return Number.isInteger(num) && num >= 0 && num <= 7200 ? num : 1440;
+      };
       profile.margins = {
-        top: Number(pgMar.getAttribute('w:top')) || 1440,
-        right: Number(pgMar.getAttribute('w:right')) || 1440,
-        bottom: Number(pgMar.getAttribute('w:bottom')) || 1440,
-        left: Number(pgMar.getAttribute('w:left')) || 1440,
+        top: marginVal('w:top'),
+        right: marginVal('w:right'),
+        bottom: marginVal('w:bottom'),
+        left: marginVal('w:left'),
       };
     }
     const defRPr = stylesDoc ? [...stylesDoc.getElementsByTagName('*')].find(e => localName(e) === 'rprdefault') : null;
@@ -469,7 +485,10 @@
       const sz = [...defRPr.getElementsByTagName('*')].find(e => localName(e) === 'sz');
       if (f?.getAttribute('w:eastAsia') && !normal.eastAsia) normal.eastAsia = f.getAttribute('w:eastAsia');
       if (f?.getAttribute('w:ascii') && !normal.ascii) normal.ascii = f.getAttribute('w:ascii');
-      if (sz?.getAttribute('w:val') && !normal.size) normal.size = Number(sz.getAttribute('w:val'));
+      if (sz?.getAttribute('w:val') && !normal.size) {
+        const num = Math.round(Number(sz.getAttribute('w:val')));
+        if (Number.isInteger(num) && num >= 2 && num <= 400) normal.size = num;
+      }
     }
     if (Object.keys(normal).length) profile.body = normal;
     const h1 = extractStyleSpec(stylesDoc, ['heading1', 'heading 1', '标题1', '标题 1', '1']);

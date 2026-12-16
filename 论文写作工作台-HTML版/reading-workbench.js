@@ -1952,9 +1952,17 @@
     hooks.toast('已导出 Markdown 读书笔记');
   }
 
+  let exportingWordNotes = false;
   async function exportWordNotes() {
+    if (exportingWordNotes) return;
     const data = buildReadingReportData();
     if (!data || !hooks.exportWord) return;
+    const button = $('rw-export-docx');
+    exportingWordNotes = true;
+    if (button) {
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+    }
     const blocks = [];
     if (data.summary) {
       blocks.push({ type: 'H2', runs: [{ text: '全文阅读总结' }] });
@@ -1975,6 +1983,12 @@
       hooks.toast('已导出 Word 读书笔记');
     } catch (error) {
       hooks.toast(error?.message || 'Word 导出失败，请重试。');
+    } finally {
+      exportingWordNotes = false;
+      if (button) {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+      }
     }
   }
 
