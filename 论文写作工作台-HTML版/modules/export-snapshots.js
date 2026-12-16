@@ -153,7 +153,7 @@
     function getExportLayout(project, explicitTpl = null) {
       const tpl = explicitTpl || findRegisteredTemplate(project.templateId);
       const profile = project.layout || tpl?.layoutId || 'generic';
-      return { profile, customProfile: tpl?.layoutProfile || null, template: tpl };
+      return { profile, customProfile: project.wordProfile?.overrides ?? tpl?.layoutProfile ?? null, template: tpl };
     }
 
     let exportingManuscript = false;
@@ -253,7 +253,7 @@
       if (!editor) return;
       const tpl = findRegisteredTemplate(project?.templateId);
       const layout = project?.layout || tpl?.layoutId || 'generic';
-      const lp = tpl?.layoutProfile || (layout === 'hnu' ? {
+      const lp = project?.wordProfile?.overrides || tpl?.layoutProfile || (layout === 'hnu' ? {
         body: { eastAsia: 'SimSun', size: 24, line: 300 },
         h1: { face: 'SimSun', size: 36 },
         h2: { face: 'SimSun', size: 30 },

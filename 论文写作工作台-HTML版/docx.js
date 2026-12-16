@@ -25,50 +25,57 @@
     return new Blob([window.fflate.zipSync(files)], { type });
   };
 
-  // 排版规格：generic 为原型默认；hnu 依据湖南科技大学研究生学位论文撰写规范
-  const PROFILES = {
-    generic: {
-      body: { eastAsia: "SimSun", ascii: "Calibri", size: 24, line: 360, after: 150 },
-      title: { size: 36, bold: true, face: "Microsoft YaHei" },
-      h1: { size: 28, bold: true, face: "Microsoft YaHei", before: 260, after: 120 },
-      h2: { size: 24, bold: true, face: "Microsoft YaHei", before: 260, after: 120 },
-      h3: { size: 22, bold: true, face: "Microsoft YaHei", before: 180, after: 80 },
-      reference: { size: null, face: null },
-      margins: { top: 1440, right: 1440, bottom: 1440, left: 1440 },
-      citeSuperscript: false,
-      refEndPunct: true,
+  const PROFILES = JSON.parse(document.getElementById('workbench-word-profiles').textContent);
+  const integer = (minimum, maximum) => value => Number.isInteger(value) && value >= minimum && value <= maximum;
+  const text = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 120 && !/[\x00-\x1f]/.test(value);
+  const boolean = value => typeof value === 'boolean';
+  const size = integer(2, 400);
+  const gap = integer(0, 7200);
+  const line = integer(120, 1200);
+  const headingFields = { size, before: gap, after: gap, bold: boolean, face: text, eastAsia: text, ascii: text, line };
+  const profileFields = {
+    body: { eastAsia: text, ascii: text, face: text, size, line, before: gap, after: gap, bold: boolean },
+    title: headingFields, h1: headingFields, h2: headingFields, h3: headingFields,
+    reference: { size: value => value === null || size(value), face: value => value === null || text(value), ascii: text, line, after: gap },
+    margins: { top: gap, right: gap, bottom: gap, left: gap },
+    thesis: {
+      header: value => value === '' || text(value), headerDistance: gap, footerDistance: gap,
+      captionSize: size, englishFont: text, chineseFont: text,
     },
-    hnu: {
-      body: { eastAsia: "SimSun", ascii: "Times New Roman", size: 24, line: 300, after: 0 },
-      title: { size: 36, bold: true, face: "SimSun" },
-      h1: { size: 36, bold: true, face: "SimSun", before: 240, after: 240 },
-      h2: { size: 30, bold: true, face: "SimSun", before: 120, after: 120 },
-      h3: { size: 28, bold: true, face: "SimSun", before: 60, after: 60 },
-      reference: { size: 18, face: "SimSun" },
-      margins: { top: 1701, right: 1417, bottom: 1701, left: 1417 },
-      citeSuperscript: true,
-      refEndPunct: false,
-    },
+    citeSuperscript: boolean, refEndPunct: boolean,
   };
 
-  function mergeProfile(base, custom) {
-    if (!custom || typeof custom !== 'object') return base;
-    const out = structuredClone(base);
-    for (const section of ['body', 'title', 'h1', 'h2', 'h3', 'reference', 'margins']) {
-      if (custom[section] && typeof custom[section] === 'object') {
-        out[section] = { ...(out[section] || {}), ...custom[section] };
+  function mergeProfile(base, overrides, fields, path = '') {
+    if (typeof overrides !== 'object' || overrides === null || Array.isArray(overrides)) {
+      throw new Error(`Word 排版配置 ${path || '根节点'} 必须是 JSON 对象。`);
+    }
+    const merged = { ...base };
+    for (const [key, value] of Object.entries(overrides)) {
+      const field = path ? `${path}.${key}` : key;
+      if (!Object.hasOwn(fields, key)) throw new Error(`Word 排版配置包含未知字段 ${field}。`);
+      const validate = fields[key];
+      if (typeof validate === 'function') {
+        if (!validate(value)) throw new Error(`Word 排版配置 ${field} 的类型或取值无效。`);
+        merged[key] = value;
+      } else {
+        merged[key] = mergeProfile(base[key], value, validate, field);
+        if (value.eastAsia && !value.face && Object.hasOwn(validate, 'face')) merged[key].face = value.eastAsia;
       }
     }
-    if (typeof custom.citeSuperscript === 'boolean') out.citeSuperscript = custom.citeSuperscript;
-    if (typeof custom.refEndPunct === 'boolean') out.refEndPunct = custom.refEndPunct;
-    return out;
+    return merged;
   }
 
   function wordProfile(profile, customProfile) {
-    return mergeProfile(Object.hasOwn(PROFILES, profile) ? PROFILES[profile] : PROFILES.generic, customProfile);
+    const base = Object.hasOwn(PROFILES, profile) ? PROFILES[profile] : PROFILES.generic;
+    if (customProfile == null) return base;
+    const merged = mergeProfile(base, customProfile, profileFields);
+    const { left, right, top, bottom } = merged.margins;
+    if (left + right >= a4.width - 720 || top + bottom >= a4.height - 720) {
+      throw new Error('Word 排版配置 margins 留给正文的页面空间不足。');
+    }
+    return merged;
   }
   window.workbenchWordProfile = (profile, customProfile) => structuredClone(wordProfile(profile, customProfile));
-
 
   const a4 = { width: 11906, height: 16838 };
   const headingStyles = { H1: 'Heading1', H2: 'Heading1', H3: 'Heading2', H4: 'Heading3', H5: 'Heading4', H6: 'Heading5' };
@@ -80,15 +87,15 @@
     const { body, title, h1, h2, h3, reference } = profile;
     const heading = (config, outlineLevel) => ({
       paragraph: {
-        keepNext: true, keepLines: true, spacing: { before: config.before, after: config.after }, outlineLevel,
+        keepNext: true, keepLines: true, spacing: { before: config.before, after: config.after, ...(config.line ? { line: config.line, lineRule: 'auto' } : {}) }, outlineLevel,
         numbering: thesis && outlineLevel !== undefined ? { reference: headingNumbering, level: outlineLevel } : undefined,
       },
-      run: { font: font(config.face), size: config.size, bold: config.bold, color: '000000' },
+      run: { font: font(config.face, config.ascii), size: config.size, bold: config.bold, color: '000000' },
     });
     const defaultStyles = {
       document: {
-        run: { font: font(body.eastAsia, body.ascii), size: body.size, language: { eastAsia: 'zh-CN' } },
-        paragraph: { spacing: spacing(body) },
+        run: { font: font(body.eastAsia, body.ascii), size: body.size, bold: body.bold, language: { eastAsia: 'zh-CN' } },
+        paragraph: { spacing: { ...spacing(body), before: body.before } },
       },
       title: heading(title),
       heading1: heading(h1, 0),
@@ -99,8 +106,8 @@
     };
     const paragraphStyles = reference.size ? [{
       id: 'Reference', name: 'Reference', basedOn: 'Normal', next: 'Normal',
-      paragraph: { spacing: spacing(body, 0) },
-      run: { font: font(reference.face || body.eastAsia, body.ascii), size: reference.size },
+      paragraph: { spacing: { ...spacing(body, reference.after ?? 0), line: reference.line ?? body.line } },
+      run: { font: font(reference.face || body.eastAsia, reference.ascii || body.ascii), size: reference.size },
     }] : [];
     if (thesis) paragraphStyles.push(...thesisStyles(profile));
     return { default: defaultStyles, paragraphStyles };
@@ -225,7 +232,7 @@
   }
 
   function thesisStyles(profile) {
-    const { body, h1 } = profile;
+    const { body, h1, thesis } = profile;
     const bodyStyle = (id, run, paragraph = {}) => ({
       id, name: id, basedOn: 'Normal', next: 'Normal',
       paragraph: { spacing: spacing(body), ...paragraph }, run,
@@ -234,17 +241,17 @@
       font: font(h1.face, ascii), size: h1.size, bold: h1.bold, color: '000000',
     }, { keepNext: true, keepLines: true, outlineLevel, spacing: { before: h1.before, after: h1.after } });
     return [
-      bodyStyle('ChineseAbstract', { font: font(body.eastAsia, body.ascii), size: body.size }),
-      bodyStyle('EnglishAbstract', { font: font(body.eastAsia, 'Times New Roman'), size: body.size }),
-      heading('ChineseAbstractTitle', body.ascii), heading('EnglishAbstractTitle', 'Times New Roman'),
+      bodyStyle('ChineseAbstract', { font: font(thesis.chineseFont, body.ascii), size: body.size }),
+      bodyStyle('EnglishAbstract', { font: font(thesis.chineseFont, thesis.englishFont), size: body.size }),
+      heading('ChineseAbstractTitle', body.ascii), heading('EnglishAbstractTitle', thesis.englishFont),
       heading('ThesisBibliography', 'Calibri'), heading('ThesisTOCTitle', 'Calibri', 9),
-      bodyStyle('ThesisCaption', { font: font(body.eastAsia, body.ascii), size: body.size }, { alignment: 'center' }),
+      bodyStyle('ThesisCaption', { font: font(body.eastAsia, body.ascii), size: thesis.captionSize }, { alignment: 'center' }),
       bodyStyle('ThesisRunningText', { font: font(body.eastAsia, body.ascii), size: 20 }, { alignment: 'center', spacing: { after: 0, line: 240 } }),
     ];
   }
 
   function sectionPage(profile, pageNumbers) {
-    return { page: { size: a4, margin: { ...profile.margins, header: 720, footer: 720, gutter: 0 }, pageNumbers } };
+    return { page: { size: a4, margin: { ...profile.margins, header: profile.thesis.headerDistance, footer: profile.thesis.footerDistance, gutter: 0 }, pageNumbers } };
   }
 
   function splitThesis(input) {
@@ -335,8 +342,7 @@
       ...headingMap, 'h1,h2': `${type}Title`, 'p,li,blockquote,div': type,
     })));
     const toc = new api.TableOfContents('目录', {
-      hyperlink: true, headingStyleRange: '1-5', beginDirty: true,
-      stylesWithLevels: ['ChineseAbstractTitle', 'EnglishAbstractTitle', 'ThesisBibliography'].map(style => new api.StyleLevel(style, 1)),
+      hyperlink: true, useAppliedParagraphOutlineLevel: true, beginDirty: true,
     });
     const sections = [{ properties: sectionPage(profile), children: [coverTitle, ...sampleNotice, ...coverContent] }, {
       properties: sectionPage(profile, { start: 1, formatType: api.NumberFormat.UPPER_ROMAN }),
@@ -354,7 +360,7 @@
     }));
     sections.push({
       properties: sectionPage(profile, { start: 1, formatType: api.NumberFormat.DECIMAL }),
-      headers: { default: new api.Header({ children: [new api.Paragraph({ text: '学位论文', style: 'ThesisRunningText' })] }) },
+      headers: profile.thesis.header ? { default: new api.Header({ children: [new api.Paragraph({ text: profile.thesis.header, style: 'ThesisRunningText' })] }) } : undefined,
       footers: { default: footer() }, children: [...bodyContent.flat(), ...endMatter],
     });
     return sections;
