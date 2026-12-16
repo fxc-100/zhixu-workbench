@@ -8,6 +8,7 @@
   const allowedAttributes = [
     'align', 'alt', 'checked', 'class', 'colspan', 'disabled', 'href',
     'rowspan', 'src', 'start', 'title', 'type', 'data-md-cite',
+    'data-word-math', 'data-word-display', 'data-word-footnote', 'data-word-noteref',
   ];
 
   function sanitize(html, asFragment = false) {
@@ -18,6 +19,38 @@
       ALLOW_ARIA_ATTR: false,
       RETURN_DOM_FRAGMENT: asFragment,
     });
+  }
+
+  // Preserve math and notes before Marked interprets their delimiters as links or emphasis.
+  function markdownWithWordContent(markdown, render) {
+    const escape = value => value.replace(/[&<>"']/g, char => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[char]);
+    const definitions = new Map();
+    const source = markdown.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*(?=\n|$)|(?![\s\S]))|^ {0,3}\[\^([\w-]+)\]:[ \t]*(.*)(\n(?: {4}|\t).*)*/gm,
+      (token, fence, key) => {
+        if (fence) return token;
+        if (definitions.has(key)) return token;
+        definitions.set(key, token.replace(/^ {0,3}\[\^[\w-]+\]:[ \t]*/, '').replace(/\n(?: {4}|\t)/g, '\n'));
+        return '';
+      });
+    const order = new Map();
+    function enrich(text) {
+      return text.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*(?=\n|$)|(?![\s\S]))|(`+)[\s\S]*?\2|<!--[^]*?-->|<[^>\n]+>|\\\$|(?<!\$)\$\$([\s\S]+?)\$\$|(?<!\$)\$(?![\s$])((?:\\.|[^$\n])+?)(?<!\s)\$(?![$\d])|\[\^([\w-]+)\]/gm,
+        (token, fence, code, display, inline, key) => {
+          if (fence || code) return token;
+          if (display !== undefined) return `\n\n<p data-word-math="${escape(display.trim())}" data-word-display="true">${escape(token)}</p>\n\n`;
+          if (inline !== undefined) return `<span data-word-math="${escape(inline)}">${escape(token)}</span>`;
+          if (key === undefined || !definitions.has(key)) return token;
+          if (!order.has(key)) order.set(key, order.size + 1);
+          return `<sup data-word-noteref="${key}">${order.get(key)}</sup>`;
+        });
+    }
+    const content = render(enrich(source));
+    return content + [...definitions].map(([key, value]) => {
+      const rendered = render(enrich(value));
+      return `<div data-word-footnote="${key}">${rendered}</div>`;
+    }).join('');
   }
 
   function sourceFromDocument(editor) {
@@ -45,6 +78,19 @@
     turndown.addRule('citation', {
       filter: node => node.hasAttribute('data-md-cite'),
       replacement: (content, node) => node.outerHTML,
+    });
+    turndown.addRule('wordMath', {
+      filter: node => node.hasAttribute('data-word-math'),
+      replacement: (_content, node) => node.hasAttribute('data-word-display')
+        ? `\n\n$$\n${node.dataset.wordMath}\n$$\n\n` : `$${node.dataset.wordMath}$`,
+    });
+    turndown.addRule('wordNoteReference', {
+      filter: node => node.hasAttribute('data-word-noteref'),
+      replacement: (_content, node) => `[^${node.dataset.wordNoteref}]`,
+    });
+    turndown.addRule('wordNoteDefinition', {
+      filter: node => node.hasAttribute('data-word-footnote'),
+      replacement: (content, node) => `\n\n[^${node.dataset.wordFootnote}]: ${content.trim().replace(/\n/g, '\n    ')}\n\n`,
     });
     return { text: turndown.turndown(copy), citations };
   }
@@ -137,7 +183,7 @@
         return;
       }
 
-      const fragment = documentFromSource(easyMDE.markdown(value), draft.citations);
+      const fragment = documentFromSource(markdownWithWordContent(value, text => easyMDE.markdown(text)), draft.citations);
       const button=byId('markdown-apply');
       button.disabled=true;
       try {

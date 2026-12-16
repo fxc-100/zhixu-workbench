@@ -808,8 +808,8 @@
       });
       return result.text||'';
     },
-    exportWord:({title,blocks,fileName})=>{
-      const blob=window.makeWordDocument(title,blocks,[],false);
+    exportWord:async({title,blocks,fileName})=>{
+      const blob=await window.makeWordDocument(title,blocks,[],false);
       const url=URL.createObjectURL(blob);
       const link=document.createElement('a');
       link.href=url;link.download=fileName;link.click();

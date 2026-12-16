@@ -1577,7 +1577,8 @@
         files[`${key}-source.txt`] = new TextEncoder().encode(sourceInfo(model, entry));
         if (entry.editedTable) files[`${key}.csv`] = new TextEncoder().encode(toCsv(entry.editedTable));
       }
-      if (model === active) download(hooks.zip(files), `${safeTitle(model.source.title)}-图表.zip`);
+      const archive = await hooks.zip(files);
+      if (model === active) download(archive, `${safeTitle(model.source.title)}-图表.zip`);
     } catch {
       if (model === active) hooks.toast('图表导出失败，请重试。');
     } finally {
@@ -1951,7 +1952,7 @@
     hooks.toast('已导出 Markdown 读书笔记');
   }
 
-  function exportWordNotes() {
+  async function exportWordNotes() {
     const data = buildReadingReportData();
     if (!data || !hooks.exportWord) return;
     const blocks = [];
@@ -1969,8 +1970,12 @@
       }
     }
     if (!blocks.length) blocks.push({ type: 'P', runs: [{ text: '暂无精读笔记与标注。' }] });
-    hooks.exportWord({ title: `《${data.title}》精读笔记`, blocks, fileName: `${safeTitle(data.title)}-精读笔记.docx` });
-    hooks.toast('已导出 Word 读书笔记');
+    try {
+      await hooks.exportWord({ title: `《${data.title}》精读笔记`, blocks, fileName: `${safeTitle(data.title)}-精读笔记.docx` });
+      hooks.toast('已导出 Word 读书笔记');
+    } catch (error) {
+      hooks.toast(error?.message || 'Word 导出失败，请重试。');
+    }
   }
 
   function chatContext(includePages = false) {

@@ -156,26 +156,50 @@
       return { profile, customProfile: tpl?.layoutProfile || null, template: tpl };
     }
 
-    function downloadManuscript(project, content, suffix, entries, referenceNotes, pendingReferences, explicitTpl = null) {
+    let exportingManuscript = false;
+    async function downloadManuscript(project, content, suffix, entries, referenceNotes, pendingReferences, explicitTpl = null) {
+      if (exportingManuscript) return;
+      exportingManuscript = true;
+      try {
+        await saveWordExport(project, content, suffix, entries, referenceNotes, pendingReferences, explicitTpl);
+      } catch (error) {
+        toast(error?.message || 'Word 导出失败，请重试。');
+      } finally {
+        exportingManuscript = false;
+      }
+    }
+
+    async function saveWordExport(project, content, suffix, entries, referenceNotes, pendingReferences, explicitTpl) {
       const { profile, customProfile } = getExportLayout(project, explicitTpl);
       for (const { number, citations } of entries) {
         for (const cite of citations) {
           cite.textContent = cite.textContent.replace(/\[\d+\]$/, `[${number}]`);
         }
       }
+      const htmlOf = node => {
+        if (node.nodeType === Node.ELEMENT_NODE) return node.outerHTML;
+        return node.nodeType === Node.TEXT_NODE && node.textContent.trim() ? `<p>${escape(node.textContent)}</p>` : '';
+      };
       const blocks = [...content.childNodes].map(node => ({
-        type: node.tagName || 'P', runs: inlineRuns(node, profile === 'hnu'),
-      })).filter(block => block.runs.some(run => run.text.trim() || run.br));
+        type: node.tagName || 'P', runs: inlineRuns(node, profile === 'hnu'), html: htmlOf(node),
+      })).filter(block => block.html);
       const refs = entries.filter(entry => entry.record).map(({ number, record }) => `[${number}] ${reference(record, project.style)}`);
       const noteText = rows => rows.map(({ heading, detail }) => [heading, detail].filter(Boolean).join(' · '));
-      const blob = window.makeWordDocument(project.title, blocks, refs, false, {
+      const warnings = new Set();
+      const blob = await window.makeWordDocument(project.title, blocks, refs, false, {
         profile, customProfile, referenceNotes: noteText(referenceNotes), pendingReferences: noteText(pendingReferences),
+        onWarning: warning => warnings.add(warning.code),
       });
       const url = URL.createObjectURL(blob), link = document.createElement('a');
       link.href = url;
       link.download = (project.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) || '文稿') + suffix + '.docx';
       link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      if (warnings.has('missing-image') || warnings.has('unsupported-image')) {
+        toast('Word 已导出。部分图片无法读取或格式不受支持，请改用本地 PNG 或 JPG 后重试。');
+      } else if (warnings.has('invalid-math')) {
+        toast('Word 已导出。部分公式保留为原文，请检查 LaTeX 写法。');
+      }
     }
 
     function draftForExport() {
