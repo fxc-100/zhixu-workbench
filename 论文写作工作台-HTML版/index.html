@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="知序论文工作台，整理文献、撰写综述、插入引用并导出 Word。">
+  <title>知序 · 论文工作台</title>
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
+  <link rel="stylesheet" href="vendor/markdown/easymde.min.css">
+  <link rel="stylesheet" href="workbench-theme.css">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles/settings-center.css">
+  <link rel="stylesheet" href="styles/studio-reading.css">
+  <link rel="stylesheet" href="styles/library-stage.css">
+  <link rel="stylesheet" href="reading-workbench.css">
+  <script defer src="docx.js"></script>
+  <script defer src="data.js"></script>
+  <script defer src="importer.js"></script>
+  <script defer src="vendor/markdown/easymde.min.js"></script>
+  <script defer src="vendor/markdown/turndown.js"></script>
+  <script defer src="vendor/markdown/turndown-plugin-gfm.js"></script>
+  <script defer src="vendor/markdown/purify.min.js"></script>
+  <script defer src="markdown-editor.js"></script>
+  <script defer src="settings-center.js"></script>
+  <script defer src="reading-core.js"></script>
+  <script defer src="reading-workbench.js"></script>
+  <script defer src="writing-planner.js"></script>
+  <script defer src="manuscript-template.js"></script>
+  <script defer src="utils.js"></script>
+  <script defer src="store.js"></script>
+  <script defer src="ai-bridge.js"></script>
+  <script defer src="review-checklist.js"></script>
+  <script defer src="integrations.js"></script>
+  <script defer src="modules/storage-engine.js"></script>
+  <script defer src="modules/backup-sync.js"></script>
+  <script defer src="modules/library-stage.js"></script>
+  <script defer src="modules/studio-shell.js"></script>
+  <script defer src="modules/integrations-dialogs.js"></script>
+  <script defer src="modules/outline-references.js"></script>
+  <script defer src="modules/export-snapshots.js"></script>
+  <script defer src="modules/catalog-search.js"></script>
+  <script defer src="modules/pre-submission.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="ai-chat-inputs.js"></script>
+  <script defer src="ai-chat-references.js"></script>
+  <script defer src="ai-chat-context.js"></script>
+  <script defer src="ai-chat.js"></script>
+  <script defer src="title-assistant.js"></script>
+  <script defer src="writing-literature.js"></script>
+  <script defer src="ai-flow.js"></script>
+  <script defer src="one-click-writing.js"></script>
+  <script defer src="outline-generate.js"></script>
+  <script defer src="canvas-overlay.js"></script>
+</head>
+<body>
+  <div id="local-file-notice" hidden role="status" style="padding:12px 18px;background:#fff4d6;color:#593c00;text-align:center;line-height:1.5">当前直接打开了 HTML 文件，在线检索和 AI 无法连接。请双击“打开论文工作台.vbs”，自动启动并打开可联网的工作台。</div>
+  <script>if (location.protocol === 'file:') document.getElementById('local-file-notice').hidden = false;</script>
+  <header class="topbar">
+    <div class="identity"><span class="mark" aria-hidden="true">知</span><span>知序</span><span class="identity-label">论文工作台</span></div>
+    <a class="button topbar-workflow" href="workflow-canvas.html">工作流画布</a>
+    <div id="top-actions" class="top-actions" hidden>
+      <button type="button" id="ai-chat" class="button">AI 聊天</button>
+      <button type="button" id="review" class="button">审阅</button>
+      <button type="button" id="export" class="button primary">导出 Word</button>
+    </div>
+  </header>
+
+  <main id="onboarding" class="onboarding"></main>
+
+  <main id="workspace" class="workspace assistant-collapsed" hidden>
+    <button type="button" id="mobile-backdrop" class="mobile-backdrop" aria-label="关闭面板" hidden></button>
+    <aside id="workspace-navigation" class="navigation" aria-label="项目与大纲">
+      <div class="compact-nav">
+        <button type="button" id="expand-nav" class="icon-control" aria-label="展开左侧导航" title="展开左侧导航"><span class="ui-icon icon-chevrons-right" aria-hidden="true"></span></button>
+        <button type="button" id="compact-create" class="icon-control" aria-label="新建文档" title="新建文档"><span class="ui-icon icon-plus" aria-hidden="true"></span><span>新建</span></button>
+      </div>
+      <section id="documents-panel" class="documents-panel" aria-labelledby="documents-title" hidden>
+        <div class="documents-heading"><button type="button" id="documents-back" class="back-button" aria-label="返回工作台导航"><span class="ui-icon icon-chevron-left" aria-hidden="true"></span>返回</button><h2 id="documents-title">文档</h2><button type="button" id="documents-create" class="icon-control" aria-label="新建文档"><span class="ui-icon icon-plus" aria-hidden="true"></span></button></div>
+        <nav class="panel-quicknav" aria-label="快速切换面板"><button type="button" data-goto="main">工作台</button><button type="button" data-goto="documents-panel">文档</button><button type="button" data-goto="sources-panel">图书馆</button><button type="button" data-goto="find-panel">检索</button></nav>
+        <p id="documents-capacity" class="search-note" role="status"></p>
+        <label class="sr-only" for="documents-query">搜索文档</label><input id="documents-query" type="search" placeholder="搜索文档" autocomplete="off">
+        <div id="documents-list" class="documents-list"></div>
+        <div class="personal-doc-section">
+          <div class="panel-heading"><span class="region-label">我的资料</span><button type="button" id="documents-add-material" class="button small" title="收录自己提供的文献、古籍、数据资料或个人论文">＋ 收录文献</button></div>
+          <p class="search-note">自己提供的资料保存在图书馆的「我的文献」，与这里的文档互通。</p>
+          <div id="personal-doc-list" class="personal-doc-list"></div>
+        </div>
+      </section>
+      <section id="sources-panel" class="documents-panel" aria-labelledby="sources-title" hidden>
+        <div class="documents-heading"><button type="button" id="sources-back" class="back-button" aria-label="返回工作台导航"><span class="ui-icon icon-chevron-left" aria-hidden="true"></span>返回</button><h2 id="sources-title">图书馆</h2><button type="button" id="sources-add" class="icon-control" aria-label="手动录入题录"><span class="ui-icon icon-plus" aria-hidden="true"></span></button></div>
+        <nav class="panel-quicknav" aria-label="快速切换面板"><button type="button" data-goto="main">工作台</button><button type="button" data-goto="documents-panel">文档</button><button type="button" data-goto="sources-panel">图书馆</button><button type="button" data-goto="find-panel">检索</button></nav>
+        <div class="library-jump"><button type="button" id="library-supplement" class="button small primary">检索图书与论文</button><button type="button" id="library-backup" class="button small">备份与恢复</button><button type="button" id="library-zotero" class="button small">连接 Zotero</button><button type="button" id="library-literature-guide" class="button small">文献接入指引</button></div>
+        <label class="sr-only" for="sources-query">搜索已保存的题录</label><input id="sources-query" type="search" placeholder="搜索已保存的题录" autocomplete="off">
+        <div id="sources-list" class="side-sources-list"></div>
+      </section>
+      <section id="find-panel" class="documents-panel" aria-labelledby="find-title" hidden>
+        <div class="documents-heading"><button type="button" id="find-back" class="back-button" aria-label="返回工作台导航"><span class="ui-icon icon-chevron-left" aria-hidden="true"></span>返回</button><h2 id="find-title">文献检索</h2></div>
+        <nav class="panel-quicknav" aria-label="快速切换面板"><button type="button" data-goto="main">工作台</button><button type="button" data-goto="documents-panel">文档</button><button type="button" data-goto="sources-panel">图书馆</button><button type="button" data-goto="find-panel">检索</button></nav>
+        <p class="search-note library-scope-note">在线检索只是图书馆的一种资料来源。命中的文献与「我的文献」一起保存在图书馆，可直接加入文献库或当前项目。</p>
+        <p id="find-source-note" class="catalog-disclaimer">正在检测检索服务…</p>
+        <label class="sr-only" for="find-query">检索文献</label><input id="find-query" type="search" placeholder="搜索题名、作者、关键词" autocomplete="off">
+        <div class="catalog-filters"><label>类型<select id="find-type"><option value="">全部类型</option></select></label><label>年份<select id="find-year"><option value="">全部年份</option></select></label></div>
+        <p id="find-count" class="search-result-count"></p>
+        <div class="catalog-batch"><button type="button" class="button small" id="find-to-library">查看图书馆</button><button type="button" class="button small" id="find-add-all">本页结果加入图书馆</button><button type="button" class="button small" id="find-supplement">综合／医学检索</button></div>
+        <div id="find-results" class="catalog-results"></div>
+        <div id="find-pagination" class="catalog-pagination" hidden><button type="button" class="button small" id="find-more">加载更多</button><span id="find-progress" class="muted"></span></div>
+      </section>
+      <div class="nav-identity"><span class="avatar">知</span><strong>知序</strong><button type="button" id="collapse-nav" class="icon-control nav-collapse" aria-label="收起左侧导航" title="收起左侧导航"><span class="ui-icon icon-chevrons-left" aria-hidden="true"></span></button></div>
+      <nav class="main-links" aria-label="工作台导航">
+        <button type="button" class="side-link side-new" id="nav-new" popovertarget="new-actions" aria-controls="new-actions" aria-expanded="false"><span class="line-icon nav-icon nav-icon-new" aria-hidden="true"></span>新建<b class="ui-icon icon-chevron-right" aria-hidden="true"></b></button>
+        <div class="new-actions" id="new-actions" popover="auto" role="group" aria-label="新建与上传">
+          <button type="button" class="new-action" id="nav-create-document" autofocus><span class="new-action-icon nav-icon-document" aria-hidden="true"></span><span><strong>创建新文档</strong><small>在空白文稿中直接写作</small></span></button>
+          <button type="button" class="new-action" id="nav-plan-document"><span class="new-action-icon nav-icon-new" aria-hidden="true"></span><span><strong>新建并规划</strong><small>从方向、题目或大纲开始</small></span></button>
+          <button type="button" class="new-action" id="nav-new-chat"><span class="new-action-icon nav-icon-chat" aria-hidden="true"></span><span><strong>AI 聊天</strong><small>打开当前对话</small></span></button>
+          <details id="new-upload-options">
+            <summary class="new-action"><span class="new-action-icon new-action-upload" aria-hidden="true">↑</span><span><strong>上传</strong><small>导入文稿或收录资料</small></span><span class="ui-icon icon-chevron-right" aria-hidden="true"></span></summary>
+            <div class="new-upload-actions">
+              <button type="button" class="new-action" id="nav-import-manuscript">导入 Word 或 PDF 大纲</button>
+              <button type="button" class="new-action" id="nav-upload-library">收录到图书馆</button>
+            </div>
+          </details>
+        </div>
+        <button type="button" class="side-link" id="nav-documents"><span class="line-icon nav-icon nav-icon-document" aria-hidden="true"></span>文档 <b class="ui-icon icon-chevron-right" aria-hidden="true"></b></button>
+        <button type="button" class="side-link" id="nav-library"><span class="line-icon nav-icon nav-icon-library" aria-hidden="true"></span>图书馆 <b class="ui-icon icon-chevron-right" aria-hidden="true"></b></button>
+        <button type="button" class="side-link" id="nav-reading"><span class="line-icon nav-icon nav-icon-document" aria-hidden="true"></span>文献精读 <b class="ui-icon icon-chevron-right" aria-hidden="true"></b></button>
+        <button type="button" class="side-link" id="nav-review"><span class="line-icon nav-icon nav-icon-review" aria-hidden="true"></span>论文审阅 <b class="ui-icon icon-chevron-right" aria-hidden="true"></b></button>
+        <button type="button" class="side-link" id="nav-search"><span class="line-icon nav-icon nav-icon-search" aria-hidden="true"></span>文献检索 <b class="ui-icon icon-chevron-right" aria-hidden="true"></b></button>
+        <a class="side-link" id="nav-workflow" href="workflow-canvas.html"><span class="line-icon nav-icon nav-icon-workflow" aria-hidden="true"></span>工作流画布 <b class="ui-icon icon-chevron-right" aria-hidden="true"></b></a>
+        <button type="button" class="side-link" id="nav-chat" aria-controls="workspace-assistant" aria-expanded="false"><span class="line-icon nav-icon nav-icon-chat" aria-hidden="true"></span>AI 聊天 <b class="ui-icon icon-chevron-right" aria-hidden="true"></b></button>
+        <button type="button" class="side-link" id="nav-settings"><span class="settings-nav-icon" aria-hidden="true">⚙</span>设置 <b class="ui-icon icon-chevron-right" aria-hidden="true"></b></button>
+      </nav>
+      <div class="navigation-group">
+        <label class="region-label" for="projects">研究项目</label>
+        <select id="projects" aria-label="切换研究项目"></select>
+        <button type="button" id="new-project" class="button new-project">＋ 新建项目</button>
+        <button type="button" id="open-trash" class="text-button trash-entry">回收站 <span id="trash-count"></span></button>
+      </div>
+      <div class="nav-bottom">
+        <button type="button" id="open-account-profile" class="account-profile" aria-haspopup="dialog">
+          <span id="account-avatar" class="account-avatar" aria-hidden="true">用</span>
+          <span class="account-identity"><strong id="account-name">本机用户</strong><small id="account-label">用户信息</small></span>
+          <span class="ui-icon icon-chevron-right" aria-hidden="true"></span>
+        </button>
+      </div>
+    </aside>
+
+    <section class="manuscript" aria-label="文稿">
+      <div class="document-bar"><button type="button" id="mobile-nav" class="icon-control mobile-control" aria-label="打开导航" aria-expanded="false" aria-controls="workspace-navigation"><span class="ui-icon icon-menu" aria-hidden="true"></span></button><span id="document-bar-title">未命名</span><div id="document-actions"><span id="save-status" class="save-status" role="status">保存到此浏览器</span><button type="button" id="save-document" class="button small">保存</button><button type="button" id="bar-export" class="button primary small">导出 Word</button><details class="document-menu"><summary aria-label="文档更多操作" title="文档更多操作">•••</summary><div class="document-menu-popover"><span>文档</span><button type="button" id="menu-rename">重命名</button><button type="button" id="menu-import-docx">导入 Word 正文</button><button type="button" id="menu-snapshot">保存当前版本</button><button type="button" id="menu-history">版本历史</button><button type="button" id="menu-delete-project">删除此项目</button></div></details></div><button type="button" id="mobile-assistant" class="icon-control mobile-control" aria-label="打开助手" aria-expanded="false" aria-controls="workspace-assistant"><span class="ui-icon icon-message" aria-hidden="true"></span></button><button type="button" id="expand-assistant" class="icon-control" aria-label="展开右侧助手" hidden><span class="ui-icon icon-chevrons-left" aria-hidden="true"></span></button></div>
+      <div id="setup-screen" class="setup-screen" hidden></div>
+      <section id="reading-mode" class="reading-mode" aria-labelledby="reading-title" hidden>
+        <div class="reading-toolbar"><div class="reading-heading"><span class="reading-kicker">文献精读</span><h1 id="reading-title"></h1><p id="reading-file-name"></p></div><div class="rw-header-actions"><input id="reading-input" type="file" accept=".pdf,application/pdf" hidden><button type="button" id="reading-open-file" class="button small">打开本地 PDF</button><button type="button" id="reading-native" class="button small" aria-pressed="false">原始阅读器</button><button type="button" id="reading-download" class="button small">下载 PDF</button><button type="button" id="reading-back" class="button small">返回写作</button></div></div>
+        <p id="reading-load-status" class="reading-note" role="status" hidden></p>
+        <details class="reading-translation"><summary>翻译选文</summary><p>复制 PDF 中的文字并粘贴。点击翻译后，文本会发送至 DeepL，可能产生费用。</p><label for="translation-input">原文</label><textarea id="translation-input" rows="3" maxlength="10000" placeholder="粘贴需要翻译的文字"></textarea><div class="translation-actions"><label>译为 <select id="translation-target"><option value="ZH">中文</option><option value="EN-US">英文（美式）</option><option value="EN-GB">英文（英式）</option></select></label><button type="button" class="button small primary" id="translation-submit" disabled>翻译</button><button type="button" class="button small" id="translation-configure">配置 DeepL</button></div><p id="translation-status" role="status" aria-live="polite"></p><label for="translation-output">译文</label><textarea id="translation-output" rows="3" readonly></textarea></details>
+        <div id="reading-tools" hidden></div>
+        <iframe id="reading-frame" title="原始 PDF 阅读器"></iframe>
+      </section>
+      <div class="editor-control-bar">
+      <div class="editor-tools" role="group" aria-label="正文编辑工具">
+        <button type="button" class="format-button settings-note-tool" id="settings-note-tool" hidden>研究笔记</button>
+        <div class="editor-tool-group" role="group" aria-label="编辑历史">
+          <button type="button" class="format-button" data-editor-command="undo" aria-label="撤销" title="撤销">↶</button>
+          <button type="button" class="format-button" data-editor-command="redo" aria-label="重做" title="重做">↷</button>
+        </div>
+        <div class="editor-tool-group">
+          <label class="sr-only" for="editor-format">段落样式</label>
+          <select id="editor-format">
+            <option value="p">正文</option>
+            <option value="h1">文稿内标题</option>
+            <option value="h2">一级标题</option>
+            <option value="h3">二级标题</option>
+            <option value="h4">三级标题</option>
+            <option value="h5">四级标题</option>
+            <option value="h6">五级标题</option>
+          </select>
+        </div>
+        <div class="editor-tool-group" role="group" aria-label="文字格式">
+          <button type="button" class="format-button" data-editor-command="bold" aria-label="加粗" title="加粗"><b>B</b></button>
+          <button type="button" class="format-button" data-editor-command="italic" aria-label="斜体" title="斜体"><i>I</i></button>
+          <button type="button" class="format-button" data-editor-command="underline" aria-label="下划线" title="下划线"><u>U</u></button>
+          <button type="button" class="format-button" data-editor-command="strikeThrough" aria-label="删除线" title="删除线"><s>S</s></button>
+          <button type="button" class="format-button" data-editor-command="superscript" aria-label="上标" title="上标">x²</button>
+          <button type="button" class="format-button" data-editor-command="subscript" aria-label="下标" title="下标">x₂</button>
+        </div>
+        <div class="editor-tool-group">
+          <button type="button" class="format-button" id="editor-cite">@ 引用</button>
+        </div>
+        <button type="button" class="format-button writing-guide-trigger" id="toggle-writing-guide" aria-expanded="false" aria-controls="writing-guide">提示与大纲</button>
+        <button type="button" class="format-button writing-guide-trigger" id="toggle-paper-review" aria-expanded="false" aria-controls="paper-review-panel" hidden>审阅意见</button>
+        <button type="button" class="format-button manuscript-template-trigger" id="open-manuscript-template" aria-haspopup="dialog">模板对照</button>
+        <span id="character-count" class="character-count"></span>
+        <button type="button" class="format-button markdown-trigger" id="open-markdown" aria-haspopup="dialog" aria-controls="markdown-dialog"><span aria-hidden="true">&lt;/&gt;</span> Markdown</button>
+      </div>
+      <nav id="manuscript-section-nav" class="manuscript-section-nav" aria-label="正文小节导航" hidden>
+        <button type="button" id="manuscript-previous-section" class="button small">上一节</button>
+        <label class="sr-only" for="manuscript-section-select">跳转到正文小节</label>
+        <select id="manuscript-section-select"><option value="">选择小节</option></select>
+        <button type="button" id="manuscript-next-section" class="button primary small">下一节</button>
+      </nav>
+      </div>
+      <div class="editor-sheet">
+      <aside id="paper-review-panel" class="writing-guide paper-review-panel" aria-labelledby="paper-review-panel-title" hidden>
+        <div class="writing-guide-header">
+          <h2 id="paper-review-panel-title">审阅意见</h2>
+          <button type="button" id="close-paper-review" class="icon-control" aria-label="收起审阅意见"><span class="ui-icon icon-chevrons-left" aria-hidden="true"></span></button>
+        </div>
+        <div class="paper-review-editor-content"></div>
+      </aside>
+      <aside id="writing-guide" class="writing-guide" aria-label="提示与大纲" hidden>
+        <div class="writing-guide-header">
+          <button type="button" id="toggle-document-prompt" class="writing-guide-disclosure" aria-expanded="true" aria-controls="document-prompt-box">文档提示 <span class="ui-icon icon-chevron-right" aria-hidden="true"></span></button>
+          <button type="button" id="close-writing-guide" class="icon-control" aria-label="收起提示与大纲" title="收起提示与大纲"><span class="ui-icon icon-chevrons-left" aria-hidden="true"></span></button>
+        </div>
+        <div id="document-prompt-box" class="document-prompt-box">
+          <textarea id="document-prompt" aria-label="文档提示" rows="3" placeholder="记录全文的写作目标或要求…"></textarea>
+        </div>
+        <button type="button" id="open-writing-planner" class="button small guide-planner-button">写作规划</button>
+        <nav class="chapter-guide" aria-labelledby="outline-heading">
+          <h2 id="outline-heading" class="region-label">章节提示</h2>
+          <div id="outline"></div>
+        </nav>
+      </aside>
+      <div id="manuscript-content">
+      <div class="manuscript-top">
+        <div class="manuscript-context"><span id="document-kind">文稿</span> <span id="sample-project" class="badge" hidden>示例项目</span></div>
+        <div class="project-heading">
+          <h1 id="project-title"></h1>
+          <button type="button" id="rename-project" class="text-button">重命名</button>
+        </div>
+      </div>
+      <div id="editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="论文正文" aria-describedby="editor-detail" data-placeholder="在这里写正文…"></div>
+      <p id="editor-detail" class="sr-only">把光标放在正文中，再从已保存的文献插入引用。</p>
+      <section class="bibliography" aria-labelledby="bibliography-heading">
+        <h2 id="bibliography-heading">参考文献</h2>
+        <ol id="references"></ol>
+        <p id="references-empty" class="muted">插入引用后，文献会按首次引用顺序列在这里。</p>
+      </section>
+      <section class="manuscript-endnotes" id="reference-followups" aria-labelledby="reference-followups-heading" hidden>
+        <h2 id="reference-followups-heading">文末核查说明</h2>
+        <ul id="reference-followup-list"></ul>
+      </section>
+      <section class="manuscript-endnotes" id="references-to-verify" aria-labelledby="references-to-verify-heading" hidden>
+        <h2 id="references-to-verify-heading">待核验文献</h2>
+        <ul id="pending-reference-list"></ul>
+        <ul id="reference-lead-list"></ul>
+      </section>
+      </div>
+      </div>
+    </section>
+
+    <aside id="workspace-assistant" class="literature" aria-labelledby="literature-heading" inert>
+      <div id="assistant-resize" class="assistant-resize" role="separator" aria-label="调整助手面板宽度" aria-orientation="vertical" aria-controls="workspace-assistant" aria-valuemin="360" aria-valuemax="800" aria-valuenow="390" tabindex="0"></div>
+      <div class="literature-header">
+        <div class="panel-heading"><button type="button" id="collapse-assistant" class="icon-control" aria-label="收起右侧助手" title="收起右侧助手"><span class="ui-icon icon-chevrons-right" aria-hidden="true"></span></button><h2 id="literature-heading">AI 聊天</h2><span class="panel-actions panel-jump"><button type="button" class="button small" id="panel-back-chat" hidden>返回聊天</button><button type="button" class="button small" id="panel-chat-reader" aria-controls="chat-reader" hidden>返回原文</button><button type="button" class="button small" id="panel-documents" aria-label="打开文档与我的资料" title="打开文档与我的资料">文档</button><button type="button" class="button small" id="panel-library" aria-label="打开图书馆" title="打开图书馆">图书馆</button></span></div>
+        <div class="views" role="group" aria-label="右侧面板">
+          <button type="button" id="show-library" aria-pressed="true">文献资料</button>
+          <button type="button" id="show-assistant" aria-pressed="false">AI 助手</button>
+        </div>
+        <div id="library-header">
+        <div class="panel-heading"><span class="region-label">项目文献</span><span class="panel-actions"><button type="button" id="add-personal" class="button small" title="收录自己提供的期刊、古籍、数据资料、个人论文等">＋ 我的文献</button><button type="button" id="library-settings" class="button small" title="管理文献库分类">分类设置</button><button type="button" id="add-record" class="button small">＋ 录入题录</button></span></div>
+        <div class="views" role="group" aria-label="文献资料视图">
+          <button type="button" id="library-tab" data-view="library" aria-pressed="true">已保存 <span id="library-count">0</span></button>
+          <button type="button" id="library-all-tab" data-view="libraryAll" aria-pressed="false">图书馆 <span id="library-all-count">0</span></button>
+          <button type="button" id="my-library-tab" data-view="myLibrary" aria-pressed="false">我的文献 <span id="my-library-count">0</span></button>
+          <button type="button" id="catalog-tab" data-view="catalog" aria-pressed="false">检索</button>
+        </div>
+        <div id="search-panel" hidden>
+          <label class="sr-only" for="catalog-query">检索文献</label>
+          <input id="catalog-query" type="search" placeholder="搜索题名、作者或关键词" autocomplete="off">
+          <div class="catalog-filters"><label>类型<select id="catalog-type"><option value="">全部类型</option></select></label><label>年份<select id="catalog-year"><option value="">全部年份</option></select></label></div>
+          <p id="catalog-count" class="search-result-count"></p>
+          <div class="catalog-batch"><button type="button" class="button small" id="catalog-add-all">本页结果加入图书馆</button></div>
+          <div id="catalog-pagination" class="catalog-pagination" hidden><button type="button" class="button small" id="catalog-more">加载更多</button><span id="catalog-progress" class="muted"></span></div>
+          <p id="catalog-source-note" class="search-note">正在检测检索服务…</p>
+        </div>
+        </div>
+      </div>
+      <div id="record-list" class="record-list"></div>
+      <section id="assistant-panel" class="assistant-panel" hidden aria-label="AI 助手">
+        <div class="assistant-empty"><p>AI 能力需本地服务启动后可用。创建项目后，可以在此保存写作要求。</p></div>
+        <details class="assistant-options"><summary>写作任务与资料</summary>
+        <div class="assistant-context"><span>当前项目</span><strong id="assistant-project"></strong><span id="assistant-chapter">当前章节：未选择</span><span id="assistant-selection">选中文本：无</span></div>
+        <label for="assistant-task">写作任务</label>
+        <select id="assistant-task"><option value="discuss">讨论思路</option><option value="continue">基于上下文续写</option><option value="paragraph">生成段落初稿</option><option value="chapter">生成本章初稿</option><option value="revise">修改选中文本</option><option value="expand">扩写选中文本</option><option value="sequential">按大纲依次生成章节</option></select>
+        <div class="assistant-context"><strong>参考资料</strong><span id="assistant-sources"></span><div id="assistant-source-list"></div><p class="search-note">题录是否支持某个论点仍需核对；可到文献检索，或收录自己的文献与资料。</p></div>
+        <label for="assistant-output">结果处理方式</label>
+        <select id="assistant-output"><option value="preview">先预览，再决定如何使用</option><option value="direct">生成后直接写入正文</option></select>
+        <div class="question-ideas"><span class="region-label">可以先思考</span><button type="button" class="text-button" data-question="如何界定研究问题和研究范围？">如何界定研究问题和研究范围？</button><button type="button" class="text-button" data-question="现有文献还缺少哪些视角？">现有文献还缺少哪些视角？</button></div>
+        </details>
+        <div class="composer-area">
+          <div class="context-chips" role="group" aria-label="聊天资料">
+            <button type="button" class="chip" id="ai-web" aria-pressed="false" title="启用网页检索">网络</button>
+            <button type="button" class="chip" data-chip="library" aria-pressed="false" aria-label="使用图书馆资料" title="启用后，聊天和正文生成会使用万方文献佐证">图书馆</button>
+            <button type="button" class="chip" data-chip="document" aria-pressed="false" aria-label="使用个人文档">文档</button>
+          </div>
+          <input type="file" id="ai-attachment-input" accept=".pdf,.docx,.txt,.md,.markdown" multiple hidden>
+          <input type="file" id="ai-image-input" accept="image/png,image/jpeg,image/webp" multiple hidden>
+          <ul id="ai-attachment-list" aria-label="聊天附件" hidden></ul>
+          <p id="ai-input-status" role="status"></p>
+          <label class="sr-only" for="assistant-draft">写作要求</label>
+          <div class="composer">
+            <textarea id="assistant-draft" autocomplete="off" rows="3" placeholder="向 AI 提问，或记录写作要求…"></textarea>
+            <div class="composer-footer">
+              <div class="composer-add">
+                <button type="button" id="ai-composer-add" class="composer-icon" aria-label="添加资料" title="添加资料" aria-expanded="false" aria-controls="ai-add-options">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                </button>
+                <div id="ai-add-options" class="composer-add-options" role="group" aria-label="添加资料" hidden>
+                  <button type="button" id="ai-add-attachment" title="PDF、DOCX、TXT 或 Markdown，每个最多 5 MB">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11-8.6 8.6a5 5 0 0 1-7.1-7.1l9.2-9.2a3.3 3.3 0 1 1 4.7 4.7l-9.2 9.2a1.6 1.6 0 0 1-2.3-2.3l8.6-8.6"/></svg>
+                    添加文件
+                  </button>
+                  <button type="button" id="ai-add-image" title="PNG、JPEG 或 WebP，每张最多 2 MB">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L6 20"/></svg>
+                    添加图片
+                  </button>
+                </div>
+              </div>
+              <div class="composer-submit">
+                <button type="button" id="ai-dictation" class="composer-icon" aria-label="语音输入" aria-pressed="false" title="录音结束后交给千问转写">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/></svg>
+                </button>
+                <button type="button" class="send-button" disabled aria-label="发送消息">↑</button>
+              </div>
+            </div>
+          </div>
+          <p class="composer-note">草稿和聊天记录保存在此浏览器。</p>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div id="dialog-content"></div>
+  </dialog>
+  <dialog id="markdown-dialog" aria-labelledby="markdown-title">
+    <h2 id="markdown-title">Markdown 编辑</h2>
+    <p id="markdown-help">应用后保存到当前文稿。保留正文中已有的引用标记，即可继续关联题录。</p>
+    <label class="sr-only" for="markdown-source">Markdown 正文</label>
+    <textarea id="markdown-source" aria-describedby="markdown-help" spellcheck="false"></textarea>
+    <p id="markdown-status" class="form-error" role="status" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" id="markdown-cancel" class="button">取消</button>
+      <button type="button" id="markdown-apply" class="button primary">应用到正文</button>
+    </div>
+  </dialog>
+  <div id="message" class="toast" role="status" hidden></div>
+  <noscript>请启用 JavaScript 以使用知序论文工作台。</noscript>
+</body>
+</html>

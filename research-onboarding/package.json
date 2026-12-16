@@ -1,0 +1,21 @@
+{
+  "name": "zhixu-workbench",
+  "private": true,
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "jsdom": "31.0.1",
+    "pdfjs-dist": "5.6.205"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=../.env server.cjs",
+    "check": "node runtime-check.cjs",
+    "test": "node run-workbench-gate.cjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "25.18.1",
+    "pdf-lib": "1.17.1"
+  }
+}

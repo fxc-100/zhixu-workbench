@@ -1,0 +1,1 @@
+const task=await taskSpace(3),page=task.page('p2');const r=await page.fetch('https://rsms.me/inter/inter.css');console.log(JSON.stringify({ok:r.ok,status:r.status,body:String(r.body).slice(0,5500)}));

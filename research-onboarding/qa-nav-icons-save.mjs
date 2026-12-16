@@ -1,0 +1,1 @@
+const task=await taskSpace(3),page=task.page('p2'),dir=(await import('node:path')).resolve(import.meta.dirname, 'dist/icons');for(const name of ['circle-plus','file-text','library','shield-check','search']){const r=await page.fetch(`https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/${name}.svg`,{saveAs:`${dir}/${name}.svg`});console.log(name,r.status,r.ok)}

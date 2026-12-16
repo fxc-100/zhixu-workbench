@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+**/node_modules/
+.pnpm-store/
+.workbench-deps/
+
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+apikey/
+*.key
+*.pem
+
+# Local runtime data & caches
+.lsf/
+.openai/
+tmp/
+**/tmp/
+**/tmp-*
+**/*baseline-hashes*
+research-onboarding/data/
+research-onboarding/dist/
+research-onboarding/ref/
+research-onboarding/verify-downloads/
+research-onboarding/.local-ai-*.json
+*.sqlite*
+*.log
+*.bak*
+
+# Personal documents (keep only sample PDF used by tests/demo)
+*.docx
+*.pdf
+!**/reading-sample.pdf
+
+# OS / Editor
+.DS_Store
+Thumbs.db

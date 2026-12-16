@@ -1,0 +1,1 @@
+const task=await taskSpace(3),page=await task.newPage();try{await page.goto('https://app.jenni.ai/',{timeout:20000})}catch(e){console.log(String(e))}await page.waitForTimeout(1800);console.log('page',page.label);console.log((await page.snapshot()).slice(0,1200));

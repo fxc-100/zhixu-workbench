@@ -1,0 +1,1 @@
+const fs=require('fs');const original=global.fetch;global.fetch=(url,opts)=>String(url).includes('api-free.deepl.com/v2/translate')?Promise.resolve(new Response(JSON.stringify({translations:[{text:'测试译文',detected_source_language:'EN'}]}),{status:200,headers:{'content-type':'application/json'}})):original(url,opts);

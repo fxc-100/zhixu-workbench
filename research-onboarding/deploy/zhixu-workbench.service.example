@@ -1,0 +1,23 @@
+[Unit]
+Description=Zhixu local workbench
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/zhixu/research-onboarding
+Environment=HOST=127.0.0.1
+Environment=PORT=8766
+StateDirectory=zhixu-workbench
+StateDirectoryMode=0700
+Environment=ZHIXU_DATA_DIR=/var/lib/zhixu-workbench
+Environment=WORKBENCH_DISABLE_LOCAL_INTEGRATIONS=1
+EnvironmentFile=/etc/zhixu/workbench.env
+ExecStart=/usr/bin/node /opt/zhixu/research-onboarding/server.cjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

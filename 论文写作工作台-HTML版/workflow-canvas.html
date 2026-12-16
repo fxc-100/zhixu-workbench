@@ -1,0 +1,118 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>节点工作流 · 知序</title>
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="workbench-theme.css">
+  <link rel="stylesheet" href="workflow-canvas.css">
+  <link rel="stylesheet" href="modules/workflow-runner.css">
+  <script defer src="vendor/markdown/easymde.min.js"></script>
+  <script defer src="vendor/markdown/purify.min.js"></script>
+  <script defer src="store.js"></script>
+  <script defer src="modules/storage-engine.js"></script>
+  <script defer src="workflow-workspace.js"></script>
+  <script defer src="workflow-live.js"></script>
+  <script defer src="workflow-graph.js"></script>
+  <script defer src="path-view.js"></script>
+  <script defer src="modules/workflow-runner.js"></script>
+  <script defer src="modules/workflow-inspector.js"></script>
+  <script defer src="workflow-canvas.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="wordmark" href="index.html" aria-label="返回知序工作台"><span>知</span><strong>知序</strong></a>
+    <span class="top-divider" aria-hidden="true"></span>
+    <label class="workflow-name"><span class="sr-only">工作流名称</span><input id="flow-name" maxlength="80" autocomplete="off"></label>
+    <span id="save-state" class="save-state" role="status"></span>
+    <div class="top-actions">
+      <div class="workflow-views" role="group" aria-label="工作流视图">
+        <button id="view-runner" class="button" type="button" aria-pressed="true">任务面板</button>
+        <button id="view-canvas" class="button" type="button" aria-pressed="false">编排画布</button>
+      </div>
+      <a id="workflow-chat" class="button" href="index.html?view=workflow#ai-chat">AI 聊天</a>
+      <button id="toggle-library" class="button" aria-expanded="false" aria-controls="library-panel">工作流</button>
+      <button id="toggle-queue" class="button icon-text" aria-expanded="false" aria-controls="queue-panel">队列 <span id="queue-count" hidden></span></button>
+      <button id="run-graph" class="button primary"><span aria-hidden="true">▶</span> 运行</button>
+    </div>
+  </header>
+  <main class="workbench">
+    <aside id="library-panel" class="library" aria-label="节点和工作流" hidden>
+      <div class="library-tabs">
+        <button id="tab-nodes" aria-pressed="true">节点库</button>
+        <button id="tab-flows" aria-pressed="false">工作流</button>
+      </div>
+      <div id="node-library" class="panel-body">
+        <label class="searchbox"><span aria-hidden="true">⌕</span><input id="library-search" type="search" placeholder="搜索节点" aria-label="搜索节点"></label>
+        <div id="node-list"></div>
+      </div>
+      <div id="flow-library" class="panel-body" hidden>
+        <button id="new-flow" class="button full">＋ 新建空白工作流</button>
+        <h2>我的工作流</h2>
+        <div id="flow-list"></div>
+        <h2>模板</h2>
+        <div class="template-list">
+          <button data-template="finalize">审对定稿（三类完整流程）</button>
+          <button data-template="research">文献检索与起草</button>
+          <button data-template="review">材料与引用核对</button>
+        </div>
+      </div>
+      <div class="library-footer"><button id="import-flow" class="button" title="打开工作流 JSON · Ctrl+O">导入</button><button id="export-flow" class="button">导出</button></div>
+    </aside>
+
+    <section id="workflow-runner" class="workflow-runner" aria-label="任务运行面板"></section>
+    <section id="canvas" class="canvas" tabindex="0" aria-label="节点画布" hidden>
+      <div class="canvas-guide">
+        <button id="quick-add" class="button">＋ 添加节点</button>
+        <p id="guide-text" role="status"></p>
+        <button id="guide-node" class="button" hidden>查看节点</button>
+        <button id="toggle-inspector" class="button" type="button" aria-controls="workflow-inspector" aria-expanded="false" hidden>节点详情</button>
+        <button id="guide-stop" class="button" hidden>停止</button>
+        <button id="guide-cancel" class="button" hidden>取消连线</button>
+      </div>
+      <div id="world" class="world">
+        <div id="groups"></div>
+        <svg id="wires" class="wires" width="1" height="1" aria-hidden="true"></svg>
+        <div id="graph-nodes"></div>
+      </div>
+      <div id="selection-box" class="selection-box" hidden></div>
+      <div id="empty-state" class="empty-state" hidden>
+        <strong>空白工作流</strong><p>添加一个节点，就可以开始连线。</p>
+        <button id="empty-add" class="button primary">＋ 添加节点</button>
+      </div>
+      <div id="picker" class="picker" role="dialog" aria-label="添加节点" hidden>
+        <p id="picker-context" class="picker-context" hidden></p>
+        <label class="searchbox"><span aria-hidden="true">⌕</span><input id="picker-search" type="search" placeholder="搜索节点，例如找论文" aria-label="搜索可添加节点"></label>
+        <div id="picker-list"></div>
+      </div>
+      <div class="selection-controls" id="selection-tools" hidden>
+        <button id="run-selection" class="button" title="运行选中节点及上游依赖">▶ 运行选中分支</button>
+        <button id="group-selection" class="button" title="分组 · Ctrl+G">分组</button>
+        <button id="delete-selection" class="button">删除</button>
+      </div>
+      <div class="canvas-count" id="canvas-count"></div>
+      <canvas id="minimap" class="minimap" width="152" height="85" aria-label="画布小地图" hidden></canvas>
+      <div class="canvas-tools" aria-label="画布工具">
+        <button id="mode-select" title="选择 · V" aria-pressed="true" aria-label="选择模式">↖</button>
+        <button id="mode-hand" title="平移 · H 或空格" aria-pressed="false" aria-label="平移模式">✥</button>
+        <span class="tool-divider" aria-hidden="true"></span>
+        <button id="auto-layout" title="按三类整理布局 · Ctrl+L" aria-label="自动布局">⊞</button>
+        <button id="zoom-out" aria-label="缩小">−</button>
+        <button id="fit-graph" title="适应视野 · ."><span id="zoom-level">100%</span></button>
+        <button id="zoom-in" aria-label="放大">＋</button>
+        <button id="toggle-map" aria-pressed="false" aria-label="小地图" title="小地图">▣</button>
+      </div>
+    </section>
+
+    <aside id="workflow-inspector" class="workflow-inspector" aria-label="节点详情" hidden></aside>
+    <aside id="queue-panel" class="queue-panel" aria-label="运行队列" hidden>
+      <header class="queue-heading"><h2>运行队列</h2><button id="close-queue" class="button" aria-label="关闭队列">×</button></header>
+      <div id="queue-list"></div>
+      <section id="error-panel" class="errors" hidden><h3>运行错误</h3><div id="error-list"></div></section>
+    </aside>
+    <div id="notice" class="notice" role="status" hidden></div>
+  </main>
+  <input id="workflow-file" type="file" accept=".json,application/json" hidden>
+</body>
+</html>

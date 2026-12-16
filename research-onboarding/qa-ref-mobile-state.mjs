@@ -1,0 +1,1 @@
+const task=await taskSpace(3),page=task.page('p2');await page.cdp('Emulation.setDeviceMetricsOverride',{width:375,height:900,deviceScaleFactor:1,mobile:false});await page.waitForTimeout(800);console.log((await page.snapshot()).slice(0,2500));

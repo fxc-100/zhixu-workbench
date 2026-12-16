@@ -1,0 +1,38 @@
+const {launch}=require('puppeteer-core'),fs=require('fs'),path=require('path'),assert=require('assert');
+const base='http://127.0.0.1:18766', root=path.resolve(__dirname,'../tmp/backup-test');fs.mkdirSync(root,{recursive:true});const out=fs.mkdtempSync(path.join(root,'run-'));
+(async()=>{let b;try{b=await launch({executablePath:require('./test-browser.cjs'),headless:true,args:['--no-sandbox']});const p=await b.newPage(),errors=[];await p.setViewport({width:1440,height:900});p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());const c=await p.target().createCDPSession();await c.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:out});await p.goto(base,{waitUntil:'networkidle0'});assert.equal(await p.$('script[src="structured-review.js"]'),null);await p.evaluate(async()=>{const rec={id:'r1',title:'测试文献',author:'作者',year:'2024',type:'J',sourceType:'personal',categories:['c'],attachments:[{id:'f1',name:'sample.pdf',type:'application/pdf'}]};const state={completed:true,profile:{role:'研究生',stage:''},current:'p1',projects:[{id:'p1',title:'隔离测试项目',prompt:'test',style:'GB/T 7714',layout:'generic',html:'<h2>章节</h2><p>备份正文 <span data-cite="r1" data-verify="viewed">[1]</span></p>',records:[rec]}],library:[rec],categories:[{id:'uncategorized',name:'未分类'},{id:'c',name:'测试分类'}],snapshots:{p1:[{id:'v1',html:'历史内容',createdAt:'2026-01-01'}]},trash:[]};localStorage.setItem('zhixu-workspace-v1',JSON.stringify(state));localStorage.setItem('zhixu-review-history-v1',JSON.stringify({p1:{version:'review-1.0',snapshot:'测试审阅'}}));await new Promise((ok,bad)=>{const q=indexedDB.open('zhixu-local-files',1);q.onupgradeneeded=()=>q.result.createObjectStore('files');q.onsuccess=()=>{const tx=q.result.transaction('files','readwrite');tx.objectStore('files').put({id:'f1',name:'sample.pdf',type:'application/pdf',blob:new Blob(['test-file-contents'])},'f1');tx.oncomplete=ok;tx.onerror=bad}})});await p.reload({waitUntil:'networkidle0'});await p.$eval('#library-backup',e=>e.click());await p.click('#backup-create');await p.waitForSelector('#backup-export');await p.click('#backup-export');let file;for(let i=0;i<60;i++){file=fs.readdirSync(out).find(n=>n.startsWith('论文工作台备份-')&&n.endsWith('.json'));if(file)break;await new Promise(r=>setTimeout(r,100))}assert(file,'backup download missing');file=path.join(out,file);const json=JSON.parse(fs.readFileSync(file,'utf8'));assert.equal(json.files.length,1);assert(json.extra.reviewHistory.includes('测试审阅'));assert(json.state.projects[0].html.includes('data-cite'));
+const clean=await b.createBrowserContext();
+try {
+  const restored=await clean.newPage();
+  restored.on('dialog',dialog=>dialog.accept());
+  await restored.goto(base,{waitUntil:'domcontentloaded'});
+  assert.equal(await restored.evaluate(()=>localStorage.getItem('zhixu-workspace-v1')),null);
+  await restored.click('#skip');
+  await restored.click('#skip');
+  await restored.click('#enter');
+  await restored.click('#explore-sources');
+  await restored.click('#library-backup');
+  await (await restored.$('#backup-input')).uploadFile(file);
+  await restored.waitForSelector('#backup-file-restore',{visible:true});
+  await Promise.all([restored.waitForNavigation({waitUntil:'domcontentloaded'}),restored.click('#backup-file-restore')]);
+  assert.match(await restored.$eval('#editor',element=>element.textContent),/备份正文/);
+  assert.match(await restored.$eval('#references',element=>element.textContent),/测试文献/);
+  const recovered=await restored.evaluate(async()=>{
+    const data=JSON.parse(localStorage.getItem('zhixu-workspace-v1'));
+    const id=data.library[0].attachments[0].id;
+    const content=await new Promise((resolve,reject)=>{
+      const request=indexedDB.open('zhixu-local-files',1);
+      request.onerror=()=>reject(request.error);
+      request.onsuccess=()=>{
+        const selection=request.result.transaction('files').objectStore('files').get(id);
+        selection.onsuccess=()=>resolve(selection.result.blob.text());
+        selection.onerror=()=>reject(selection.error);
+      };
+    });
+    return {content,history:data.snapshots.p1[0].html,linked:data.projects[0].records[0].attachments[0].id===id};
+  });
+  assert.deepEqual(recovered,{content:'test-file-contents',history:'历史内容',linked:true});
+  console.log('PASS 全新浏览器从导出文件恢复正文、引用、版本及附件原始内容');
+} finally {await clean.close()}
+await p.evaluate(()=>{const s=JSON.parse(localStorage.getItem('zhixu-workspace-v1'));s.projects[0].title='改变的标题';s.library=[];localStorage.setItem('zhixu-workspace-v1',JSON.stringify(s));localStorage.setItem('zhixu-review-history-v1','{}')});await p.reload({waitUntil:'networkidle0'});await p.$eval('#library-backup',e=>e.click());await (await p.$('#backup-input')).uploadFile(file);await p.waitForSelector('#backup-file-restore');await Promise.all([p.waitForNavigation({waitUntil:'networkidle0'}),p.click('#backup-file-restore')]);const actual=await p.evaluate(async()=>{const s=JSON.parse(localStorage.getItem('zhixu-workspace-v1')),history=JSON.parse(localStorage.getItem('zhixu-review-history-v1')),id=s.library[0].attachments[0].id;const text=await new Promise((ok,bad)=>{const q=indexedDB.open('zhixu-local-files',1);q.onsuccess=()=>{const r=q.result.transaction('files').objectStore('files').get(id);r.onsuccess=async()=>ok(await r.result.blob.text());r.onerror=bad}});return {s,history,text}});assert.equal(actual.s.projects[0].title,'隔离测试项目');assert(actual.s.projects[0].html.includes('data-cite'));assert.equal(actual.s.categories.find(x=>x.id==='c').name,'测试分类');assert.equal(actual.s.snapshots.p1[0].html,'历史内容');assert.equal(actual.history.p1.snapshot,'测试审阅');assert.equal(actual.text,'test-file-contents');assert.equal(actual.s.projects[0].records[0].attachments[0].id,actual.s.library[0].attachments[0].id);
+await p.$eval('#library-backup',e=>e.click());const failedFile=path.join(out,'write-fail.json');const failedBackup=JSON.parse(fs.readFileSync(file,'utf8'));failedBackup.state.projects[0].title='不应写入的标题';fs.writeFileSync(failedFile,JSON.stringify(failedBackup));await (await p.$('#backup-input')).uploadFile(failedFile);await p.waitForSelector('#backup-file-restore');await p.evaluate(()=>{const original=Storage.prototype.setItem;let once=true;Storage.prototype.setItem=function(k,v){if(k==='zhixu-review-history-v1'&&once){once=false;throw new Error('模拟存储失败')}return original.call(this,k,v)}});await p.click('#backup-file-restore');await p.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('恢复失败'));assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('zhixu-workspace-v1')).projects[0].title),'隔离测试项目');assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('zhixu-review-history-v1')).p1.snapshot),'测试审阅');const missing=path.join(out,'missing-file.json');const broken=JSON.parse(fs.readFileSync(file,'utf8'));broken.files=[];fs.writeFileSync(missing,JSON.stringify(broken));await (await p.$('#backup-input')).uploadFile(missing);await p.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('缺少关联附件'));assert(!(await p.$('#backup-file-restore')));const bad=path.join(out,'invalid.json');fs.writeFileSync(bad,'{"broken":');await (await p.$('#backup-input')).uploadFile(bad);await p.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('无法读取'));assert(!(await p.$('#backup-file-restore')));assert.equal(errors.length,0,errors.join('; '));console.log('PASS 启动实际 HTML 版；导出/导入/恢复项目、正文、引用、分类、版本、审阅、附件及附件关联；损坏 JSON 和缺失附件拒绝；模拟写入失败后状态回滚；无页面异常');}catch(e){console.error('FAIL',e.stack);process.exitCode=1}finally{if(b)await b.close()}})();
